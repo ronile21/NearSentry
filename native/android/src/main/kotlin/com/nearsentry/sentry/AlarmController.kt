@@ -19,7 +19,7 @@ import androidx.core.app.NotificationCompat
 
 class AlarmController(
     private val context: Context,
-) {
+) : AlarmEffects {
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val audioManager =
@@ -49,7 +49,7 @@ class AlarmController(
     }
 
     @Synchronized
-    fun start(settings: SentrySettings) {
+    override fun start(settings: SentrySettings) {
         if (active) return
         active = true
 
@@ -92,7 +92,7 @@ class AlarmController(
     }
 
     @Synchronized
-    fun stop() {
+    override fun stop() {
         if (!active) return
         active = false
 

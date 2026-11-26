@@ -68,6 +68,16 @@ class GarminAnchorMonitor(
         }
     }
 
+    override fun refresh() {
+        if (listener == null) return
+        if (!ready) {
+            publishUnknown("connectiq_not_ready")
+            return
+        }
+        refreshDevices(registerEvents = false)
+        publishCurrentStatus()
+    }
+
     override fun availableAnchors(): List<AnchorDescriptor> {
         if (ready) refreshDevices(registerEvents = false)
         return devices.values.map { device ->

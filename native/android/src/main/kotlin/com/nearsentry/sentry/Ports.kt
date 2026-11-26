@@ -1,0 +1,93 @@
+package com.nearsentry.sentry
+
+/**
+ * Platform ports used by [ProtectionCoordinator].
+ *
+ * The coordinator contains every protection decision and has no Android
+ * dependency, so the complete lifecycle (grace, alarm, recovery, degradation)
+ * is verifiable on a plain JVM. Android specifics live in `AndroidAdapters.kt`.
+ *
+ * Threading contract: the coordinator is confined to a single thread (the
+ * Android main thread in production, the test thread in tests). Adapters that
+ * receive callbacks on other threads must re-post them through [TaskScheduler].
+ */
+
+/** Monotonic clock that keeps counting through deep sleep (`elapsedRealtime`). */
+interface MonotonicClock {
+    fun elapsedMs(): Long
+}
+
+fun interface Cancellable {
+    fun cancel()
+}
+
+/** Single-thread task scheduler. A delay of 0 means "post to the owning thread". */
+interface TaskScheduler {
+    fun postDelayed(delayMs: Long, task: Runnable): Cancellable
+}
+
+/** Partial wake lock that keeps the CPU running through GRACE/ALARM. */
+interface WakeLockPort {
+    /** Idempotent: re-acquiring refreshes the safety timeout. */
+    fun acquire(maxHoldMs: Long)
+    fun release()
+}
+
+/** Periodic liveness tick that must also fire while the device is dozing. */
+interface HealthTicker {
+    fun start(intervalMs: Long, tick: () -> Unit)
+    fun stop()
+}
+
+interface HostControl {
+    /** Starts the foreground monitoring service. Throws if Android refuses. */
+    fun startMonitoringService()
+    fun stopMonitoringService()
+}
+
+interface AlarmEffects {
+    fun start(settings: SentrySettings)
+    fun stop()
+}
+
+/** Watch transport. Callbacks may arrive on any thread. */
+interface WatchLink {
+    fun setInboundListener(listener: ((Map<String, Any?>) -> Unit)?)
+    fun setTraceListener(listener: ((String) -> Unit)?)
+    fun listen(anchorId: String?, callback: (String) -> Unit)
+    fun send(
+        anchorId: String?,
+        payload: Map<String, Any>,
+        requestOpen: Boolean,
+        callback: (String) -> Unit,
+    )
+}
+
+interface PrerequisitePort {
+    fun snapshot(): List<Map<String, Any?>>
+
+    /** Ids of required prerequisites that are currently not satisfied. */
+    fun failingRequired(): List<String>
+}
+
+/** User-visible health surface (notifications). Must never show "healthy" when degraded. */
+interface HealthNotifier {
+    fun showStatus(state: NativeProtectionState, message: String)
+    fun degraded(reason: String)
+    fun clearDegraded()
+}
+
+/** Persistence port. Writes must be durable before the call returns. */
+interface SentryStore {
+    fun settings(): SentrySettings
+    fun saveSettings(settings: SentrySettings)
+    fun anchorId(): String?
+    fun anchorName(): String?
+    fun saveAnchor(id: String, name: String)
+    fun armedIntended(): Boolean
+    fun setArmedIntended(value: Boolean)
+    fun nextRuntimeGeneration(): Int
+    fun runtimeGeneration(): Int
+    fun appendTelemetry(record: TelemetryRecord)
+    fun telemetry(): List<Map<String, Any?>>
+}

@@ -12,8 +12,8 @@ import androidx.core.content.ContextCompat
 
 class PrerequisiteChecker(
     private val context: Context,
-) {
-    fun snapshot(): List<Map<String, Any?>> {
+) : PrerequisitePort {
+    override fun snapshot(): List<Map<String, Any?>> {
         val bluetoothManager =
             context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         val adapter: BluetoothAdapter? = bluetoothManager.adapter
@@ -97,8 +97,10 @@ class PrerequisiteChecker(
         )
     }
 
-    fun requiredReady(): Boolean =
-        snapshot().filter { it["required"] == true }.all { it["ready"] == true }
+    override fun failingRequired(): List<String> =
+        snapshot()
+            .filter { it["required"] == true && it["ready"] != true }
+            .map { it["id"].toString() }
 
     private fun item(
         id: String,

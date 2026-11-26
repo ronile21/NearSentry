@@ -1,0 +1,854 @@
+package com.nearsentry.sentry
+
+import java.time.Instant
+
+/**
+ * Owns every protection decision of the Android runtime.
+ *
+ * It composes the deterministic [NativeProtectionEngine] with durable intent,
+ * timers, alarm effects, watch messaging and health supervision. All platform
+ * access goes through the ports in `Ports.kt`; this class is confined to one
+ * thread (see the threading contract there).
+ *
+ * Invariants:
+ *  - PROTECTED is only ever entered from a fresh, positive anchor observation.
+ *  - Any loss of monitoring health while armed is surfaced as DEGRADED with a
+ *    user-visible notification; it is never presented as healthy.
+ *  - Grace deadlines are in the monotonic domain and are enforced while a
+ *    wake lock keeps the CPU running.
+ */
+class ProtectionCoordinator(
+    private val store: SentryStore,
+    private val prerequisites: PrerequisitePort,
+    private val monitor: AnchorMonitor,
+    private val watch: WatchLink,
+    private val alarm: AlarmEffects,
+    private val host: HostControl,
+    private val notifier: HealthNotifier,
+    private val clock: MonotonicClock,
+    private val scheduler: TaskScheduler,
+    private val wakeLock: WakeLockPort,
+    private val ticker: HealthTicker,
+    private val appVersion: String,
+    private val wallClock: () -> String = { Instant.now().toString() },
+) {
+    private val engine = NativeProtectionEngine()
+    private val graceTimer = DeadlineTimer(clock, scheduler)
+    private val armingTimer = DeadlineTimer(clock, scheduler)
+
+    private var eventSink: ((Map<String, Any?>) -> Unit)? = null
+    private var serviceHealthy = false
+    private var runtimeGeneration = store.runtimeGeneration()
+    private var lastAnchorStatus = "unknown"
+    private var lastMessage = "Protection is off"
+    private var degradedReason: String? = null
+    private var lastObservationAtMs = 0L
+    private var lastWatchAppStatus = "not_checked"
+    private var lastWatchCommand = "none"
+    private var lastWatchAck = "none"
+    private var lastWatchTransportTrace = "none"
+    private var watchListenAttempt = 0
+    private var countdown: Cancellable? = null
+
+    init {
+        watch.setInboundListener { payload ->
+            scheduler.postDelayed(0) { handleWatchInbound(payload) }
+        }
+        watch.setTraceListener { value ->
+            scheduler.postDelayed(0) {
+                lastWatchTransportTrace = value
+                publishSnapshot()
+            }
+        }
+        engine.setGraceMs(store.settings().graceSeconds * 1000L)
+        engine.restoreAsDegradedIfArmed(store.armedIntended())
+        if (store.armedIntended()) {
+            degradedReason = "process_restarted_revalidation_required"
+            lastMessage = "Protection runtime requires revalidation after process restart"
+        }
+        scheduleWatchListenerRegistration(0)
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    fun setEventSink(sink: ((Map<String, Any?>) -> Unit)?) {
+        eventSink = sink
+    }
+
+    fun settings(): Map<String, Any?> {
+        val value = store.settings()
+        return mapOf(
+            "onboardingComplete" to value.onboardingComplete,
+            "graceSeconds" to value.graceSeconds,
+            "soundEnabled" to value.soundEnabled,
+            "vibrationEnabled" to value.vibrationEnabled,
+            "telemetryRetention" to value.telemetryRetention,
+            "simulationMode" to value.simulationMode,
+        )
+    }
+
+    fun telemetry(): List<Map<String, Any?>> = store.telemetry()
+
+    fun state(): NativeProtectionState = engine.state
+
+    fun snapshot(): Map<String, Any?> {
+        val remaining = engine.graceDeadlineMs?.let {
+            (it - clock.elapsedMs()).coerceAtLeast(0)
+        }
+        return mapOf(
+            "state" to engine.state.name.lowercase(),
+            "serviceHealthy" to serviceHealthy,
+            "anchorName" to store.anchorName(),
+            "anchorStatus" to lastAnchorStatus,
+            "simulationMode" to store.settings().simulationMode,
+            "runtimeGeneration" to runtimeGeneration,
+            "watchAppStatus" to lastWatchAppStatus,
+            "watchLastCommand" to lastWatchCommand,
+            "watchLastAck" to lastWatchAck,
+            "watchTransportTrace" to lastWatchTransportTrace,
+            "message" to lastMessage,
+            "degradedReason" to degradedReason,
+            "graceRemainingMs" to remaining,
+            "prerequisites" to prerequisites.snapshot(),
+        )
+    }
+
+    fun publishSnapshot() {
+        eventSink?.invoke(mapOf("type" to "snapshot", "payload" to snapshot()))
+    }
+
+    fun availableAnchors(): List<Map<String, Any?>> {
+        if (store.settings().simulationMode) {
+            return listOf(
+                mapOf(
+                    "id" to "simulator",
+                    "name" to "NearSentry Simulator",
+                    "status" to "present",
+                ),
+            )
+        }
+        return monitor.availableAnchors().map {
+            mapOf("id" to it.id, "name" to it.name, "status" to it.status)
+        }
+    }
+
+    // --------------------------------------------------------------- settings
+
+    fun updateSettings(values: Map<String, Any?>) {
+        val current = store.settings()
+        val updated = SentrySettings(
+            onboardingComplete =
+                values["onboardingComplete"] as? Boolean ?: current.onboardingComplete,
+            graceSeconds =
+                (values["graceSeconds"] as? Number)?.toInt() ?: current.graceSeconds,
+            soundEnabled = values["soundEnabled"] as? Boolean ?: current.soundEnabled,
+            vibrationEnabled =
+                values["vibrationEnabled"] as? Boolean ?: current.vibrationEnabled,
+            telemetryRetention =
+                (values["telemetryRetention"] as? Number)?.toInt()
+                    ?: current.telemetryRetention,
+            simulationMode =
+                values["simulationMode"] as? Boolean ?: current.simulationMode,
+        )
+        store.saveSettings(updated)
+        // Never mutate the timing of a grace period that is already running.
+        if (engine.state != NativeProtectionState.GRACE) {
+            engine.setGraceMs(store.settings().graceSeconds * 1000L)
+        }
+        if (engine.state == NativeProtectionState.PROTECTED && !updated.simulationMode) {
+            sendWatchCommand("ARMED", requestOpen = false, reason = "settings_updated")
+        }
+        if (current.simulationMode != updated.simulationMode && store.armedIntended()) {
+            degrade("monitor_mode_changed_rearm_required", "settings")
+        }
+        publishSnapshot()
+    }
+
+    fun enrollAnchor(id: String) {
+        require(id.isNotBlank()) { "Anchor id is required" }
+        val descriptor = availableAnchors().firstOrNull { it["id"] == id }
+            ?: throw IllegalStateException("Selected anchor is not currently available")
+        store.saveAnchor(id, descriptor["name"].toString())
+        watchListenAttempt = 0
+        scheduleWatchListenerRegistration(0)
+        lastMessage = "Trusted device configured"
+        publishSnapshot()
+    }
+
+    // ------------------------------------------------------------- user intent
+
+    fun arm() {
+        if (engine.state == NativeProtectionState.ALARM) {
+            throw IllegalStateException("Authenticate to dismiss the active alarm first")
+        }
+        val failing = prerequisites.failingRequired()
+        if (failing.isNotEmpty()) {
+            throw IllegalStateException(
+                "Required Android prerequisites are not satisfied: ${failing.joinToString(",")}",
+            )
+        }
+        if (store.anchorId().isNullOrBlank()) {
+            throw IllegalStateException("A trusted anchor must be enrolled before arming")
+        }
+
+        store.setArmedIntended(true)
+        transition(NativeEngineEvent(NativeEventType.ARM, clock.elapsedMs()), "arm", "user")
+        try {
+            host.startMonitoringService()
+        } catch (error: Exception) {
+            // Android refused to start the service: protection cannot run.
+            // Roll back instead of reporting an ARMING state that never completes.
+            store.setArmedIntended(false)
+            transition(
+                NativeEngineEvent(NativeEventType.DISARM, clock.elapsedMs()),
+                "arm_failed",
+                "android_service",
+            )
+            throw IllegalStateException(
+                "Monitoring service could not be started: ${error.message}",
+                error,
+            )
+        }
+        ensureHealthTicker()
+    }
+
+    fun disarm(source: String) {
+        if (engine.state == NativeProtectionState.ALARM) {
+            throw IllegalStateException("Active alarms require authenticated dismissal")
+        }
+        transition(
+            NativeEngineEvent(NativeEventType.DISARM, clock.elapsedMs()),
+            "disarm",
+            source,
+        )
+        shutDownProtection("Protection is off")
+    }
+
+    fun authenticatedDismissal() {
+        if (engine.state != NativeProtectionState.ALARM) return
+        transition(
+            NativeEngineEvent(NativeEventType.AUTHENTICATED_DISMISSAL, clock.elapsedMs()),
+            "authenticated_dismissal",
+            "android_authentication",
+        )
+        shutDownProtection("Alarm dismissed after authentication")
+    }
+
+    private fun shutDownProtection(message: String) {
+        store.setArmedIntended(false)
+        graceTimer.cancel()
+        armingTimer.cancel()
+        stopCountdown()
+        ticker.stop()
+        wakeLock.release()
+        monitor.stop()
+        alarm.stop()
+        notifier.clearDegraded()
+        degradedReason = null
+        host.stopMonitoringService()
+        lastMessage = message
+        publishSnapshot()
+    }
+
+    // -------------------------------------------------------- service lifecycle
+
+    fun onServiceStarted() {
+        runtimeGeneration = store.nextRuntimeGeneration()
+        watchListenAttempt = 0
+        scheduleWatchListenerRegistration(0)
+        serviceHealthy = true
+        if (store.armedIntended()) {
+            ensureHealthTicker()
+            if (engine.state == NativeProtectionState.DEGRADED) {
+                transition(
+                    NativeEngineEvent(
+                        NativeEventType.RUNTIME_RECOVERED,
+                        clock.elapsedMs(),
+                        "service_started",
+                    ),
+                    "runtime_recovered",
+                    "android_service",
+                )
+            }
+        }
+        publishSnapshot()
+    }
+
+    fun startMonitoringIfArmed() {
+        if (!store.armedIntended()) return
+        val failing = prerequisites.failingRequired()
+        if (failing.isNotEmpty()) {
+            degrade("required_prerequisite_lost:${failing.joinToString(",")}", "android")
+            return
+        }
+        ensureHealthTicker()
+        lastObservationAtMs = clock.elapsedMs()
+
+        val id = store.anchorId()
+        if (store.settings().simulationMode) {
+            handleObservation(simulated(id ?: "simulator", AnchorStatus.PRESENT, "simulation_monitor_started"))
+            return
+        }
+        monitor.start(id) { observation ->
+            scheduler.postDelayed(0) { handleObservation(observation) }
+        }
+    }
+
+    fun onServiceStopped() {
+        serviceHealthy = false
+        if (store.armedIntended()) {
+            degrade("foreground_service_stopped", "android_service")
+        }
+        publishSnapshot()
+    }
+
+    /** Called after device reboot or app update. Never claims PROTECTED without revalidation. */
+    fun onBootCompleted() {
+        if (!store.armedIntended()) return
+        engine.restoreAsDegradedIfArmed(true)
+        degradedReason = "device_restarted_revalidation_required"
+        lastMessage = "Device restarted: revalidating protection"
+        notifier.degraded("device_restarted_revalidation_required")
+        try {
+            host.startMonitoringService()
+        } catch (error: Exception) {
+            degradedReason = "service_start_blocked_after_restart"
+            lastMessage = "Open NearSentry to resume protection (Android blocked the service start)"
+            notifier.degraded("service_start_blocked_after_restart")
+        }
+        publishSnapshot()
+    }
+
+    /** Called when the UI opens: restart monitoring if intent says armed but nothing runs. */
+    fun resumeIfIntendedArmed() {
+        if (!store.armedIntended() || serviceHealthy) return
+        try {
+            host.startMonitoringService()
+        } catch (_: Exception) {
+            degradedReason = "service_start_blocked"
+            lastMessage = "Monitoring service is not running and could not be started"
+        }
+        publishSnapshot()
+    }
+
+    /** Bluetooth/permission/notification state changed. */
+    fun onPrerequisitesChanged() {
+        if (!store.armedIntended()) return
+        val failing = prerequisites.failingRequired()
+        when (engine.state) {
+            NativeProtectionState.ARMING,
+            NativeProtectionState.PROTECTED,
+            NativeProtectionState.GRACE,
+            -> if (failing.isNotEmpty()) {
+                degrade("required_prerequisite_lost:${failing.joinToString(",")}", "android")
+            }
+
+            NativeProtectionState.DEGRADED -> if (failing.isEmpty()) {
+                startMonitoringIfArmed()
+            }
+
+            else -> Unit
+        }
+    }
+
+    // ----------------------------------------------------------- health ticker
+
+    fun onHealthTick() {
+        if (!store.armedIntended()) return
+        when (engine.state) {
+            NativeProtectionState.DISARMED -> Unit
+            NativeProtectionState.ALARM -> wakeLock.acquire(ALARM_WAKE_HOLD_MS)
+            NativeProtectionState.DEGRADED -> selfHeal()
+            NativeProtectionState.ARMING,
+            NativeProtectionState.PROTECTED,
+            NativeProtectionState.GRACE,
+            -> verifyHealth()
+        }
+    }
+
+    private fun verifyHealth() {
+        val failing = prerequisites.failingRequired()
+        if (failing.isNotEmpty()) {
+            degrade("required_prerequisite_lost:${failing.joinToString(",")}", "health_check")
+            return
+        }
+        if (!serviceHealthy) {
+            degrade("foreground_service_not_running", "health_check")
+            return
+        }
+        if (store.settings().simulationMode) return
+
+        // refresh() re-reads the device status and must publish a fresh observation.
+        // If none arrives in time the monitor is wedged and the signal is untrustworthy.
+        val requestedAt = clock.elapsedMs()
+        monitor.refresh()
+        scheduler.postDelayed(REFRESH_RESPONSE_TIMEOUT_MS) {
+            val watched = engine.state == NativeProtectionState.ARMING ||
+                engine.state == NativeProtectionState.PROTECTED ||
+                engine.state == NativeProtectionState.GRACE
+            if (watched && lastObservationAtMs < requestedAt) {
+                degrade("monitor_not_responding", "health_check")
+            }
+        }
+    }
+
+    private fun selfHeal() {
+        if (prerequisites.failingRequired().isNotEmpty()) return
+        if (!serviceHealthy) {
+            try {
+                host.startMonitoringService()
+            } catch (_: Exception) {
+                return
+            }
+        }
+        startMonitoringIfArmed()
+    }
+
+    private fun ensureHealthTicker() {
+        ticker.start(HEALTH_INTERVAL_MS) { onHealthTick() }
+    }
+
+    // -------------------------------------------------------------- simulation
+
+    fun simulate(action: String) {
+        if (!store.settings().simulationMode) {
+            throw IllegalStateException("Developer simulation mode is disabled")
+        }
+        val id = store.anchorId() ?: "simulator"
+        when (action) {
+            "connected", "recovery" -> handleObservation(simulated(id, AnchorStatus.PRESENT, action))
+            "disconnected" -> handleObservation(simulated(id, AnchorStatus.ABSENT, action))
+            "transientDisconnect" -> {
+                handleObservation(simulated(id, AnchorStatus.ABSENT, action))
+                scheduler.postDelayed(1_000) {
+                    handleObservation(simulated(id, AnchorStatus.PRESENT, "auto_recovery"))
+                }
+            }
+            "degraded" -> degrade("simulated_monitor_degraded", "developer_simulator")
+            "alarm" -> {
+                if (engine.state == NativeProtectionState.PROTECTED) {
+                    handleObservation(simulated(id, AnchorStatus.ABSENT, action))
+                }
+                val deadline = engine.graceDeadlineMs ?: clock.elapsedMs()
+                scheduler.postDelayed(0) {
+                    transition(
+                        NativeEngineEvent(NativeEventType.GRACE_EXPIRED, deadline),
+                        "simulated_grace_expiry",
+                        "developer_simulator",
+                    )
+                }
+            }
+            "serviceRestart" -> {
+                degrade("simulated_service_restart", "developer_simulator")
+                transition(
+                    NativeEngineEvent(NativeEventType.RUNTIME_RECOVERED, clock.elapsedMs()),
+                    "simulated_runtime_recovery",
+                    "developer_simulator",
+                )
+                handleObservation(simulated(id, AnchorStatus.PRESENT, "service_restart"))
+            }
+            else -> throw IllegalArgumentException("Unknown simulation action: $action")
+        }
+    }
+
+    // ------------------------------------------------------------ watch commands
+
+    fun pingWatch() = sendWatchCommand("PING", false, "manual_ping", allowInSimulation = true)
+
+    fun testWatchAlarm() =
+        sendWatchCommand("TEST_ALARM", true, "manual_test", allowInSimulation = true)
+
+    fun stopWatchAlarm() =
+        sendWatchCommand("ALARM_STOP", false, "manual_test_stop", allowInSimulation = true)
+
+    // ------------------------------------------------------------- observations
+
+    private fun handleObservation(observation: AnchorObservation) {
+        lastAnchorStatus = observation.status.name.lowercase()
+        lastObservationAtMs = clock.elapsedMs()
+
+        when (observation.status) {
+            AnchorStatus.PRESENT -> {
+                if (engine.state == NativeProtectionState.DEGRADED) {
+                    transition(
+                        NativeEngineEvent(
+                            NativeEventType.RUNTIME_RECOVERED,
+                            observation.monotonicTimestampMs,
+                        ),
+                        "anchor_monitor_recovered",
+                        observation.source,
+                        observation,
+                    )
+                }
+                transition(
+                    NativeEngineEvent(
+                        NativeEventType.ANCHOR_PRESENT,
+                        observation.monotonicTimestampMs,
+                    ),
+                    "anchor_present",
+                    observation.source,
+                    observation,
+                )
+            }
+
+            AnchorStatus.ABSENT -> transition(
+                NativeEngineEvent(
+                    NativeEventType.ANCHOR_ABSENT,
+                    observation.monotonicTimestampMs,
+                ),
+                "anchor_absent",
+                observation.source,
+                observation,
+            )
+
+            AnchorStatus.UNKNOWN ->
+                degrade(observation.diagnosticReason, observation.source, observation)
+        }
+    }
+
+    private fun degrade(reason: String, source: String, observation: AnchorObservation? = null) {
+        transition(
+            NativeEngineEvent(NativeEventType.DEGRADED, clock.elapsedMs(), reason),
+            "runtime_degraded",
+            source,
+            observation,
+        )
+    }
+
+    // -------------------------------------------------------------- transitions
+
+    private fun transition(
+        event: NativeEngineEvent,
+        trigger: String,
+        source: String,
+        observation: AnchorObservation? = null,
+    ) {
+        val result = engine.apply(event)
+        if (!result.accepted) {
+            publishSnapshot()
+            return
+        }
+
+        degradedReason =
+            if (result.current == NativeProtectionState.DEGRADED) result.reason else null
+        lastMessage = when (result.current) {
+            NativeProtectionState.DISARMED -> "Protection is off"
+            NativeProtectionState.ARMING -> "Validating trusted device presence…"
+            NativeProtectionState.PROTECTED -> "Monitoring is healthy"
+            NativeProtectionState.GRACE -> "Trusted device connection was lost"
+            NativeProtectionState.ALARM -> "Separation alarm is active"
+            NativeProtectionState.DEGRADED ->
+                "Monitoring cannot currently produce a trustworthy signal (${result.reason})"
+        }
+
+        store.appendTelemetry(
+            TelemetryRecord(
+                wallTimestamp = wallClock(),
+                monotonicMs = event.monotonicMs,
+                previousState = result.previous.name.lowercase(),
+                nextState = result.current.name.lowercase(),
+                trigger = trigger,
+                source = source,
+                detail = observation?.diagnosticReason ?: result.reason,
+                anchorId = observation?.anchorId ?: store.anchorId(),
+                rssi = observation?.rssi,
+                confidence = observation?.confidence,
+                runtimeGeneration = runtimeGeneration,
+                appVersion = appVersion,
+            ),
+        )
+        eventSink?.invoke(
+            mapOf("type" to "telemetry", "payload" to store.telemetry().firstOrNull()),
+        )
+
+        applyStateEffects(result, event)
+        publishSnapshot()
+    }
+
+    private fun applyStateEffects(result: NativeTransition, event: NativeEngineEvent) {
+        val entered = result.current != result.previous
+
+        // Timers and wake locks follow the state, never the event.
+        if (result.current == NativeProtectionState.GRACE) {
+            val deadline = result.graceDeadlineMs ?: event.monotonicMs
+            if (result.previous != NativeProtectionState.GRACE) {
+                wakeLock.acquire(
+                    (deadline - clock.elapsedMs()).coerceAtLeast(0) + WAKE_MARGIN_MS,
+                )
+                graceTimer.start(deadline) { onGraceDeadlineReached() }
+                startCountdown()
+            }
+        } else {
+            graceTimer.cancel()
+            stopCountdown()
+        }
+
+        if (result.current == NativeProtectionState.ARMING) {
+            if (result.previous != NativeProtectionState.ARMING) {
+                armingTimer.start(clock.elapsedMs() + ARMING_TIMEOUT_MS) {
+                    if (engine.state == NativeProtectionState.ARMING) {
+                        degrade("arming_validation_timeout", "arming_timer")
+                    }
+                }
+            }
+        } else {
+            armingTimer.cancel()
+        }
+
+        when (result.current) {
+            NativeProtectionState.ALARM -> {
+                wakeLock.acquire(ALARM_WAKE_HOLD_MS)
+                alarm.start(store.settings())
+            }
+            NativeProtectionState.GRACE -> Unit
+            else -> {
+                wakeLock.release()
+                if (result.previous == NativeProtectionState.ALARM) alarm.stop()
+            }
+        }
+
+        if (result.current == NativeProtectionState.DISARMED &&
+            result.reason == "anchor_not_present_at_arm"
+        ) {
+            store.setArmedIntended(false)
+            monitor.stop()
+            ticker.stop()
+            scheduler.postDelayed(0) { host.stopMonitoringService() }
+        }
+
+        // User-visible health surface.
+        if (result.current == NativeProtectionState.DEGRADED && entered) {
+            notifier.degraded(result.reason)
+        } else if (result.current != NativeProtectionState.DEGRADED &&
+            result.previous == NativeProtectionState.DEGRADED
+        ) {
+            notifier.clearDegraded()
+        }
+        if (store.armedIntended() && result.current != NativeProtectionState.DISARMED) {
+            notifier.showStatus(result.current, lastMessage)
+        }
+
+        if (entered) notifyWatchOfTransition(result)
+    }
+
+    private fun notifyWatchOfTransition(result: NativeTransition) {
+        when (result.current) {
+            NativeProtectionState.PROTECTED ->
+                sendWatchCommand("ARMED", requestOpen = false, reason = result.reason)
+
+            NativeProtectionState.ALARM ->
+                sendWatchCommand("ALARM", requestOpen = true, reason = result.reason)
+
+            NativeProtectionState.DISARMED -> {
+                val command =
+                    if (result.previous == NativeProtectionState.ALARM) "ALARM_STOP" else "DISARMED"
+                sendWatchCommand(command, requestOpen = false, reason = result.reason)
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun onGraceDeadlineReached() {
+        transition(
+            NativeEngineEvent(NativeEventType.GRACE_EXPIRED, clock.elapsedMs()),
+            "grace_expired",
+            "monotonic_timer",
+        )
+    }
+
+    private fun startCountdown() {
+        stopCountdown()
+        fun tick() {
+            if (engine.state != NativeProtectionState.GRACE) return
+            publishSnapshot()
+            countdown = scheduler.postDelayed(COUNTDOWN_TICK_MS) { tick() }
+        }
+        tick()
+    }
+
+    private fun stopCountdown() {
+        countdown?.cancel()
+        countdown = null
+    }
+
+    // ------------------------------------------------------------ watch inbound
+
+    private fun handleWatchInbound(payload: Map<String, Any?>) {
+        when (payload["type"]?.toString()?.uppercase()) {
+            "ACK" -> {
+                val command = payload["command"]?.toString() ?: "unknown"
+                val status = payload["status"]?.toString() ?: "unknown"
+                val armed = payload["armed"]?.toString() ?: "unknown"
+                lastWatchAck = "$command / $status / armed=$armed"
+                lastWatchAppStatus = "watch:ack_received"
+            }
+
+            "CONTROL" -> handleWatchControl(payload)
+            else -> lastWatchAck = payload.toString()
+        }
+        publishSnapshot()
+    }
+
+    private fun handleWatchControl(payload: Map<String, Any?>) {
+        val action = payload["action"]?.toString()?.uppercase() ?: "UNKNOWN"
+        lastWatchAck = "CONTROL / $action"
+
+        when (action) {
+            "START" -> watchStart()
+            "STOP" -> watchStop()
+            else -> {
+                lastWatchAppStatus = "watch:control_unknown"
+                lastMessage = "Unknown Garmin watch control action: $action"
+            }
+        }
+    }
+
+    /**
+     * Watch START always arms *real* protection. If developer simulation mode is
+     * on it is switched off first (a watch can never arm a simulated session),
+     * and the override is recorded in telemetry. See ADR-0010.
+     */
+    private fun watchStart() {
+        try {
+            val current = store.settings()
+            if (current.simulationMode) {
+                store.saveSettings(current.copy(simulationMode = false))
+                recordNote("watch_control_start", "simulation_mode_disabled_by_watch_start")
+            }
+            if (engine.state == NativeProtectionState.ALARM) {
+                lastWatchAppStatus = "watch:control_start_rejected_alarm"
+                lastMessage = "Watch START rejected while alarm is active"
+                sendWatchCommand("ALARM", true, "watch_start_rejected_alarm", allowInSimulation = true)
+                return
+            }
+            if (!store.armedIntended()) {
+                arm()
+            } else {
+                host.startMonitoringService()
+            }
+            lastWatchAppStatus = "watch:control_start_received"
+            lastMessage = "Protection started from Garmin watch"
+        } catch (error: Exception) {
+            lastWatchAppStatus = "watch:control_start_rejected:${error.javaClass.simpleName}"
+            lastMessage = error.message ?: "Watch START was rejected"
+            sendWatchCommand("DISARMED", false, "watch_start_rejected", allowInSimulation = true)
+        }
+    }
+
+    /**
+     * Watch STOP disarms only when no alarm is active. While ALARM it is refused:
+     * dismissal requires Android-side authentication. See ADR-0011.
+     */
+    private fun watchStop() {
+        if (engine.state == NativeProtectionState.ALARM) {
+            lastWatchAppStatus = "watch:control_stop_requires_phone_auth"
+            lastMessage = "Authenticate on Android to dismiss the active alarm"
+            sendWatchCommand("ALARM", true, "watch_stop_rejected_alarm", allowInSimulation = true)
+            return
+        }
+        try {
+            if (store.armedIntended() || engine.state != NativeProtectionState.DISARMED) {
+                disarm("watch_control")
+            } else {
+                sendWatchCommand("DISARMED", false, "watch_control_already_stopped", allowInSimulation = true)
+            }
+            lastWatchAppStatus = "watch:control_stop_received"
+            lastMessage = "Protection stopped from Garmin watch"
+        } catch (error: Exception) {
+            lastWatchAppStatus = "watch:control_stop_rejected:${error.javaClass.simpleName}"
+            lastMessage = error.message ?: "Watch STOP was rejected"
+        }
+    }
+
+    private fun recordNote(trigger: String, detail: String) {
+        val state = engine.state.name.lowercase()
+        store.appendTelemetry(
+            TelemetryRecord(
+                wallTimestamp = wallClock(),
+                monotonicMs = clock.elapsedMs(),
+                previousState = state,
+                nextState = state,
+                trigger = trigger,
+                source = "watch_control",
+                detail = detail,
+                anchorId = store.anchorId(),
+                rssi = null,
+                confidence = null,
+                runtimeGeneration = runtimeGeneration,
+                appVersion = appVersion,
+            ),
+        )
+    }
+
+    private fun scheduleWatchListenerRegistration(delayMs: Long) {
+        scheduler.postDelayed(delayMs) {
+            val anchorId = store.anchorId()
+            if (anchorId.isNullOrBlank()) {
+                lastWatchTransportTrace = "listen:no_anchor"
+                publishSnapshot()
+                return@postDelayed
+            }
+            watch.listen(anchorId) { status ->
+                scheduler.postDelayed(0) {
+                    lastWatchTransportTrace = status
+                    if (status == "watch:listen_registered") {
+                        watchListenAttempt = 0
+                    } else if (watchListenAttempt < MAX_LISTEN_RETRIES) {
+                        watchListenAttempt += 1
+                        scheduleWatchListenerRegistration(LISTEN_RETRY_STEP_MS * watchListenAttempt)
+                    }
+                    publishSnapshot()
+                }
+            }
+        }
+    }
+
+    private fun sendWatchCommand(
+        command: String,
+        requestOpen: Boolean,
+        reason: String,
+        allowInSimulation: Boolean = false,
+    ) {
+        lastWatchCommand = command
+        if (store.settings().simulationMode && !allowInSimulation) {
+            lastWatchAppStatus = "watch:simulation_skipped"
+            lastWatchTransportTrace = "simulation_skipped:$command"
+            publishSnapshot()
+            return
+        }
+        val payload = mapOf<String, Any>(
+            "protocol" to PROTOCOL_VERSION,
+            "command" to command,
+            "graceMs" to store.settings().graceSeconds * 1000,
+            "reason" to reason,
+        )
+        watch.send(store.anchorId(), payload, requestOpen) { status ->
+            scheduler.postDelayed(0) {
+                lastWatchAppStatus = status
+                publishSnapshot()
+            }
+        }
+    }
+
+    private fun simulated(id: String, status: AnchorStatus, reason: String) = AnchorObservation(
+        anchorId = id,
+        monotonicTimestampMs = clock.elapsedMs(),
+        status = status,
+        source = "developer_simulator",
+        confidence = "simulated",
+        diagnosticReason = reason,
+    )
+
+    companion object {
+        const val PROTOCOL_VERSION = 1
+        const val ARMING_TIMEOUT_MS = 20_000L
+        const val HEALTH_INTERVAL_MS = 30_000L
+        const val REFRESH_RESPONSE_TIMEOUT_MS = 5_000L
+        const val WAKE_MARGIN_MS = 10_000L
+        const val ALARM_WAKE_HOLD_MS = 120_000L
+        const val COUNTDOWN_TICK_MS = 200L
+        const val MAX_LISTEN_RETRIES = 4
+        const val LISTEN_RETRY_STEP_MS = 750L
+    }
+}

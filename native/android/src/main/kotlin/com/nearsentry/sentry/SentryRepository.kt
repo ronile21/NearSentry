@@ -27,7 +27,7 @@ data class TelemetryRecord(
     val rssi: Int?,
     val confidence: String?,
     val runtimeGeneration: Int,
-    val appVersion: String = "0.0.0.1",
+    val appVersion: String,
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "eventId" to eventId,
@@ -46,11 +46,11 @@ data class TelemetryRecord(
     )
 }
 
-class SentryRepository(context: Context) {
+class SentryRepository(context: Context) : SentryStore {
     private val preferences =
         context.applicationContext.getSharedPreferences("nearsentry", Context.MODE_PRIVATE)
 
-    fun settings(): SentrySettings = SentrySettings(
+    override fun settings(): SentrySettings = SentrySettings(
         onboardingComplete = preferences.getBoolean("onboardingComplete", false),
         graceSeconds = preferences.getInt("graceSeconds", 3).coerceIn(1, 15),
         soundEnabled = preferences.getBoolean("soundEnabled", true),
@@ -60,7 +60,7 @@ class SentryRepository(context: Context) {
         simulationMode = preferences.getBoolean("simulationMode", false),
     )
 
-    fun saveSettings(settings: SentrySettings) {
+    override fun saveSettings(settings: SentrySettings) {
         preferences.edit()
             .putBoolean("onboardingComplete", settings.onboardingComplete)
             .putInt("graceSeconds", settings.graceSeconds.coerceIn(1, 15))
@@ -69,35 +69,35 @@ class SentryRepository(context: Context) {
             .putInt("telemetryRetention", settings.telemetryRetention.coerceIn(50, 1000))
             .putBoolean("simulationMode", settings.simulationMode)
             .putInt("schemaVersion", 1)
-            .apply()
+            .commit()
         trimTelemetry(settings.telemetryRetention)
     }
 
-    fun saveAnchor(id: String, name: String) {
+    override fun saveAnchor(id: String, name: String) {
         preferences.edit()
             .putString("anchorId", id)
             .putString("anchorName", name)
-            .apply()
+            .commit()
     }
 
-    fun anchorId(): String? = preferences.getString("anchorId", null)
-    fun anchorName(): String? = preferences.getString("anchorName", null)
+    override fun anchorId(): String? = preferences.getString("anchorId", null)
+    override fun anchorName(): String? = preferences.getString("anchorName", null)
 
-    fun setArmedIntended(value: Boolean) {
-        preferences.edit().putBoolean("armedIntended", value).apply()
+    override fun setArmedIntended(value: Boolean) {
+        preferences.edit().putBoolean("armedIntended", value).commit()
     }
 
-    fun armedIntended(): Boolean = preferences.getBoolean("armedIntended", false)
+    override fun armedIntended(): Boolean = preferences.getBoolean("armedIntended", false)
 
-    fun nextRuntimeGeneration(): Int {
+    override fun nextRuntimeGeneration(): Int {
         val next = preferences.getInt("runtimeGeneration", 0) + 1
-        preferences.edit().putInt("runtimeGeneration", next).apply()
+        preferences.edit().putInt("runtimeGeneration", next).commit()
         return next
     }
 
-    fun runtimeGeneration(): Int = preferences.getInt("runtimeGeneration", 0)
+    override fun runtimeGeneration(): Int = preferences.getInt("runtimeGeneration", 0)
 
-    fun appendTelemetry(record: TelemetryRecord) {
+    override fun appendTelemetry(record: TelemetryRecord) {
         val array = readTelemetryArray()
         array.put(JSONObject(record.toMap()))
         val max = settings().telemetryRetention
@@ -109,7 +109,7 @@ class SentryRepository(context: Context) {
         preferences.edit().putString("telemetry", trimmed.toString()).apply()
     }
 
-    fun telemetry(): List<Map<String, Any?>> {
+    override fun telemetry(): List<Map<String, Any?>> {
         val array = readTelemetryArray()
         val result = ArrayList<Map<String, Any?>>(array.length())
         for (index in array.length() - 1 downTo 0) {

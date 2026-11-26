@@ -8,9 +8,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
+import com.nearsentry.sentry.DismissalAuthenticator
+import com.nearsentry.sentry.DismissalOutcome
+import com.nearsentry.sentry.NativeProtectionState
+import com.nearsentry.sentry.ProtectionCoordinator
 import com.nearsentry.sentry.SentryRuntime
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,7 +19,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
-    private lateinit var runtime: SentryRuntime
+    private lateinit var runtime: ProtectionCoordinator
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     private val permissionLauncher =
@@ -31,6 +32,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         runtime = SentryRuntime.get(applicationContext)
+        runtime.resumeIfIntendedArmed()
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -108,48 +110,23 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun authenticateDismissal(result: MethodChannel.Result) {
-        if (runtime.snapshot()["state"] != "alarm") {
+        if (runtime.state() != NativeProtectionState.ALARM) {
             result.success(false)
             return
         }
-
-        val authenticators =
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        val manager = BiometricManager.from(this)
-        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            result.error(
-                "AUTH_UNAVAILABLE",
-                "Strong biometric or device credential authentication is unavailable.",
-                null,
-            )
-            return
-        }
-
-        val prompt = BiometricPrompt(
-            this,
-            ContextCompat.getMainExecutor(this),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(
-                    authenticationResult: BiometricPrompt.AuthenticationResult,
-                ) {
+        DismissalAuthenticator(this).authenticate { outcome ->
+            when (outcome) {
+                DismissalOutcome.Success -> {
                     runtime.authenticatedDismissal()
                     result.success(true)
                 }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    result.success(false)
-                }
-            },
-        )
-
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Dismiss NearSentry alarm")
-                .setSubtitle("Confirm that the phone is back under your control")
-                .setAllowedAuthenticators(authenticators)
-                .build(),
-        )
+                DismissalOutcome.Cancelled -> result.success(false)
+                is DismissalOutcome.Failed ->
+                    result.error("AUTH_FAILED", outcome.message, null)
+                is DismissalOutcome.Unavailable ->
+                    result.error("AUTH_UNAVAILABLE", outcome.message, null)
+            }
+        }
     }
 
     private fun handlePrerequisiteAction(id: String, result: MethodChannel.Result) {

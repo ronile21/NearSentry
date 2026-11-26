@@ -30,5 +30,8 @@ interface AnchorMonitor {
 
     fun stop()
 
+    /** Re-reads the platform status and publishes a fresh observation to the listener. */
+    fun refresh()
+
     fun availableAnchors(): List<AnchorDescriptor>
 }

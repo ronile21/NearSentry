@@ -10,7 +10,7 @@ import com.garmin.android.connectiq.exception.ServiceUnavailableException
 
 class GarminWatchMessenger(
     context: Context,
-) {
+) : WatchLink {
     private val connectIQ =
         ConnectIQ.getInstance(
             context.applicationContext,
@@ -23,15 +23,15 @@ class GarminWatchMessenger(
     @Volatile
     private var traceListener: ((String) -> Unit)? = null
 
-    fun setInboundListener(listener: ((Map<String, Any?>) -> Unit)?) {
+    override fun setInboundListener(listener: ((Map<String, Any?>) -> Unit)?) {
         inboundListener = listener
     }
 
-    fun setTraceListener(listener: ((String) -> Unit)?) {
+    override fun setTraceListener(listener: ((String) -> Unit)?) {
         traceListener = listener
     }
 
-    fun listen(
+    override fun listen(
         anchorId: String?,
         callback: (String) -> Unit,
     ) {
@@ -82,14 +82,13 @@ class GarminWatchMessenger(
         }
     }
 
-    fun send(
+    override fun send(
         anchorId: String?,
-        command: String,
-        graceMs: Int,
-        reason: String,
+        payload: Map<String, Any>,
         requestOpen: Boolean,
         callback: (String) -> Unit,
     ) {
+        val command = payload["command"]?.toString() ?: "unknown"
         trace("start:$command:anchor=${anchorId ?: "null"}")
 
         if (anchorId.isNullOrBlank()) {
@@ -152,8 +151,7 @@ class GarminWatchMessenger(
                             device = device,
                             app = app,
                             command = command,
-                            graceMs = graceMs,
-                            reason = reason,
+                            payload = payload,
                             requestOpen = requestOpen,
                             callback = callback,
                         )
@@ -227,18 +225,10 @@ class GarminWatchMessenger(
         device: IQDevice,
         app: IQApp,
         command: String,
-        graceMs: Int,
-        reason: String,
+        payload: Map<String, Any>,
         requestOpen: Boolean,
         callback: (String) -> Unit,
     ) {
-        val payload = mapOf<String, Any>(
-            "protocol" to PROTOCOL_VERSION,
-            "command" to command,
-            "graceMs" to graceMs,
-            "reason" to reason,
-        )
-
         try {
             trace("send_dispatch:$command")
             connectIQ.sendMessage(device, app, payload) { _, _, status ->
@@ -281,7 +271,6 @@ class GarminWatchMessenger(
 
     companion object {
         const val WATCH_APP_ID = "d3bc778912b844e69b096a9e1a3e8b42"
-        const val PROTOCOL_VERSION = 1
         private const val TAG = "NearSentryWatch"
     }
 }

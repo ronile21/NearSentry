@@ -2,17 +2,32 @@ package com.nearsentry.sentry
 
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
 class AlarmActivity : FragmentActivity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var status: TextView
+    private lateinit var button: Button
+
+    private val stateWatcher = object : Runnable {
+        override fun run() {
+            // The alarm also ends when the trusted device returns; never leave a
+            // stale red screen behind.
+            if (SentryRuntime.get(applicationContext).state() != NativeProtectionState.ALARM) {
+                finish()
+                return
+            }
+            handler.postDelayed(this, STATE_POLL_MS)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -38,10 +53,19 @@ class AlarmActivity : FragmentActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 30, 0, 40)
         })
-        root.addView(Button(this).apply {
+        button = Button(this).apply {
             text = "Authenticate to dismiss"
             setOnClickListener { authenticate() }
-        })
+        }
+        root.addView(button)
+        status = TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 30, 0, 0)
+            contentDescription = "Authentication status"
+        }
+        root.addView(status)
 
         setContentView(
             root,
@@ -52,34 +76,34 @@ class AlarmActivity : FragmentActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        handler.post(stateWatcher)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(stateWatcher)
+        super.onPause()
+    }
+
     private fun authenticate() {
-        val authenticators =
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-
-        if (BiometricManager.from(this).canAuthenticate(authenticators) !=
-            BiometricManager.BIOMETRIC_SUCCESS
-        ) {
-            return
-        }
-
-        BiometricPrompt(
-            this,
-            ContextCompat.getMainExecutor(this),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(
-                    result: BiometricPrompt.AuthenticationResult,
-                ) {
+        button.isEnabled = false
+        status.text = ""
+        DismissalAuthenticator(this).authenticate { outcome ->
+            button.isEnabled = true
+            when (outcome) {
+                DismissalOutcome.Success -> {
                     SentryRuntime.get(applicationContext).authenticatedDismissal()
                     finish()
                 }
-            },
-        ).authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Dismiss NearSentry alarm")
-                .setSubtitle("Confirm device control")
-                .setAllowedAuthenticators(authenticators)
-                .build(),
-        )
+                DismissalOutcome.Cancelled -> status.text = "Authentication cancelled."
+                is DismissalOutcome.Failed -> status.text = "Authentication failed: ${outcome.message}"
+                is DismissalOutcome.Unavailable -> status.text = outcome.message
+            }
+        }
+    }
+
+    private companion object {
+        const val STATE_POLL_MS = 1_000L
     }
 }
