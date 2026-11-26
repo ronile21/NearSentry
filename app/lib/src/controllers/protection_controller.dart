@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../models/sentry_models.dart';
 import '../platform/sentry_bridge.dart';
@@ -17,7 +18,14 @@ class ProtectionController extends ChangeNotifier {
   List<TelemetryEntry> telemetry = const <TelemetryEntry>[];
   List<TrustedAnchor> anchors = const <TrustedAnchor>[];
   bool loading = true;
+
+  /// Fatal: the native runtime cannot be reached at all.
   String? error;
+
+  /// Result of the last user action that the native side refused or that failed
+  /// (for example a missing prerequisite or unavailable authentication). Never swallowed:
+  /// the UI shows it until the next action succeeds.
+  String? actionError;
 
   Future<void> initialize() async {
     loading = true;
@@ -42,6 +50,26 @@ class ProtectionController extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _guard(String action, Future<void> Function() body) async {
+    try {
+      await body();
+      actionError = null;
+    } on PlatformException catch (exception) {
+      actionError = exception.message ?? '$action failed (${exception.code})';
+      notifyListeners();
+      await refresh();
+    } catch (exception) {
+      actionError = '$action failed: $exception';
+      notifyListeners();
+    }
+  }
+
+  void dismissActionError() {
+    if (actionError == null) return;
+    actionError = null;
+    notifyListeners();
   }
 
   Future<void> refresh() async {
@@ -69,62 +97,65 @@ class ProtectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveSettings(AppSettings next) async {
-    await _bridge.updateSettings(next);
-    settings = next;
-    await refresh();
-  }
+  Future<void> saveSettings(AppSettings next) =>
+      _guard('Saving settings', () async {
+        await _bridge.updateSettings(next);
+        settings = next;
+        await refresh();
+      });
 
-  Future<void> enrollAnchor(String id) async {
-    await _bridge.enrollAnchor(id);
-    await refresh();
-  }
+  Future<void> enrollAnchor(String id) =>
+      _guard('Enrolling the trusted device', () async {
+        await _bridge.enrollAnchor(id);
+        await refresh();
+      });
 
-  Future<void> pingWatch() async {
-    await _bridge.pingWatch();
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    await refresh();
-  }
+  Future<void> pingWatch() => _guard('Ping watch', () async {
+        await _bridge.pingWatch();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await refresh();
+      });
 
-  Future<void> testWatchAlarm() async {
-    await _bridge.testWatchAlarm();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    await refresh();
-  }
+  Future<void> testWatchAlarm() => _guard('Test watch alarm', () async {
+        await _bridge.testWatchAlarm();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await refresh();
+      });
 
-  Future<void> stopWatchAlarm() async {
-    await _bridge.stopWatchAlarm();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    await refresh();
-  }
+  Future<void> stopWatchAlarm() => _guard('Stop watch alarm', () async {
+        await _bridge.stopWatchAlarm();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await refresh();
+      });
 
-  Future<void> arm() async {
-    await _bridge.arm();
-    await refresh();
-  }
+  Future<void> arm() => _guard('Arming', () async {
+        await _bridge.arm();
+        await refresh();
+      });
 
-  Future<void> disarm() async {
-    await _bridge.disarm();
-    await refresh();
-  }
+  Future<void> disarm() => _guard('Disarming', () async {
+        await _bridge.disarm();
+        await refresh();
+      });
 
-  Future<void> requestDismissal() async {
-    final dismissed = await _bridge.requestAuthenticatedDismissal();
-    if (dismissed) {
-      await refresh();
-    }
-  }
+  Future<void> requestDismissal() => _guard('Alarm dismissal', () async {
+        final dismissed = await _bridge.requestAuthenticatedDismissal();
+        if (dismissed) {
+          await refresh();
+        }
+      });
 
-  Future<void> prerequisiteAction(String id) async {
-    await _bridge.requestPrerequisiteAction(id);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    await refresh();
-  }
+  Future<void> prerequisiteAction(String id) =>
+      _guard('Prerequisite action', () async {
+        await _bridge.requestPrerequisiteAction(id);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await refresh();
+      });
 
-  Future<void> simulate(String action) async {
-    await _bridge.simulate(action);
-    await refresh();
-  }
+  Future<void> simulate(String action) => _guard('Simulation', () async {
+        await _bridge.simulate(action);
+        await refresh();
+      });
 
   void _onNativeEvent(Map<Object?, Object?> event) {
     final type = event['type']?.toString();

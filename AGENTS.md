@@ -4,7 +4,9 @@ This file is the repository-wide instruction set for coding agents and autonomou
 
 ## Active development branch
 
-For version `v0.0.0.2`, all implementation, fixes, documentation updates, build tooling, and tests MUST be committed only to branch `v0.0.0.2`.
+Version branches follow `docs/06-operations/BRANCHING_STRATEGY.md`. `v0.0.0.1` is frozen and tagged; `v0.0.0.2` is the owner's V2 branch.
+
+Engineering sessions that are restricted to a tooling-created branch (for example `claude/<name>`) follow the exception in ADR-0008: work lands on that branch, grouped per version in the version record's commit map, and the owner cuts version branches/tags and performs closure. The release plan is `docs/05-versions/RELEASE_PLAN.md`; the current repository version is in `VERSION`.
 
 Do not modify `develop` or `master` while working on this version unless the user explicitly instructs a merge, synchronization, or hotfix outside the version branch.
 

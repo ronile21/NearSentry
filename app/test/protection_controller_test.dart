@@ -11,12 +11,16 @@ void main() {
   var snapshotState = 'disarmed';
   var dismissalResult = true;
   Object? failure;
+  String? armError;
+  String? dismissError;
 
   setUp(() {
     calls.clear();
     snapshotState = 'disarmed';
     dismissalResult = true;
     failure = null;
+    armError = null;
+    dismissError = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
@@ -36,9 +40,17 @@ void main() {
         case 'getAvailableAnchors':
           return <Object?>[];
         case 'arm':
+          if (armError != null) {
+            throw PlatformException(
+                code: 'NEARSENTRY_ERROR', message: armError);
+          }
           snapshotState = 'arming';
           return null;
         case 'requestAuthenticatedDismissal':
+          if (dismissError != null) {
+            throw PlatformException(
+                code: 'AUTH_UNAVAILABLE', message: dismissError);
+          }
           if (dismissalResult) snapshotState = 'disarmed';
           return dismissalResult;
         default:
@@ -110,6 +122,35 @@ void main() {
     await controller.completeOnboarding();
     expect(controller.settings.onboardingComplete, isTrue);
     expect(calls, contains('updateSettings'));
+    controller.dispose();
+  });
+
+  test('a refused arm is surfaced to the user and never swallowed', () async {
+    final controller = ProtectionController();
+    await controller.initialize();
+    armError =
+        'Required Android prerequisites are not satisfied: bluetoothEnabled';
+    await controller.arm();
+    expect(controller.actionError, contains('bluetoothEnabled'));
+    expect(controller.snapshot.state, ProtectionState.disarmed);
+
+    armError = null;
+    await controller.arm();
+    expect(controller.actionError, isNull);
+    controller.dispose();
+  });
+
+  test('unavailable authentication is explained and does not dismiss',
+      () async {
+    final controller = ProtectionController();
+    snapshotState = 'alarm';
+    await controller.initialize();
+    dismissError = 'No screen lock or biometric is set up.';
+    await controller.requestDismissal();
+    expect(controller.actionError, contains('screen lock'));
+    expect(controller.snapshot.state, ProtectionState.alarm);
+    controller.dismissActionError();
+    expect(controller.actionError, isNull);
     controller.dispose();
   });
 }

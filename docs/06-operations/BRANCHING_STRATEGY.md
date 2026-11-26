@@ -30,7 +30,7 @@ Until the user explicitly changes this rule:
 
 ## Current rule
 
-For the current release cycle, `v0.0.0.2` is the authoritative working branch.
+For the owner's V2 work `v0.0.0.2` is the authoritative branch. The consolidated engineering line through 0.1.0.1 is described in `docs/05-versions/RELEASE_PLAN.md`; its commits live on the session branch recorded in `docs/05-versions/v0.1.0.1.md` until the owner cuts the version branches.
 
 
 ## Engineering-session exception (ADR-0008)

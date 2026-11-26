@@ -23,6 +23,22 @@ class DashboardScreen extends StatelessWidget {
           anchorName: snapshot.anchorName,
           graceRemainingMs: snapshot.graceRemainingMs,
         ),
+        if (controller.actionError != null) ...[
+          const SizedBox(height: 12),
+          Card(
+            key: const Key('actionError'),
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              leading: const Icon(Icons.error_outline),
+              title: Text(controller.actionError!),
+              trailing: IconButton(
+                tooltip: 'Dismiss message',
+                icon: const Icon(Icons.close),
+                onPressed: controller.dismissActionError,
+              ),
+            ),
+          ),
+        ],
         if (snapshot.simulationMode) ...[
           const SizedBox(height: 12),
           Card(

@@ -101,7 +101,7 @@ class NearSentryView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 10, Graphics.FONT_XTINY, "NearSentry by Roni",
             Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, 29, Graphics.FONT_XTINY, "v0.0.0.2",
+        dc.drawText(cx, 29, Graphics.FONT_XTINY, "v0.1.0.1",
             Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(statusColor, Graphics.COLOR_TRANSPARENT);

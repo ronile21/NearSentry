@@ -19,6 +19,20 @@ Record evidence per row before declaring a combination supported.
 | TBD | TBD | Fenix 7X | TBD | TBD | V2 touch MUTE/UNMUTE | UNVERIFIED | Verify only watch-local alarm output changes |
 | TBD | TBD | Fenix 7X | TBD | TBD | V2 alarm reconnect recovery | UNVERIFIED | Verify PHONE CONNECTED + ARMED + RECOVERED after real reconnect |
 
+## Numbered cases for 0.1.0.1 (see `HARDWARE_VALIDATION_PLAN.md`)
+
+All rows below are **UNVERIFIED**: no hardware run has been performed. Replace a row only with recorded evidence (device, Android/firmware versions, commit, evidence folder).
+
+| Case | Scope | Result | Evidence |
+|---|---|---|---|
+| HV-ENROLL-01, HV-PERM-01 | enrol / prerequisites | UNVERIFIED | — |
+| HV-LIFE-01..05 | arm, separation, latency, recovery, UI killed | UNVERIFIED | — |
+| HV-DOZE-01..03, HV-BATT-01 | deep sleep, Doze, OEM, battery | UNVERIFIED | — |
+| HV-DEGRADE-01..04, HV-REBOOT-01 | Bluetooth off, permission revoked, force-stop, Garmin Connect killed, reboot | UNVERIFIED | — |
+| HV-AUTH-01..04, HV-ALARM-04 | dismissal, no screen lock, API 28–29, lock-screen alarm | UNVERIFIED | — |
+| HV-WATCH-01..07 | protocol sync, watch arm, watch BT off, diagnostics, STOP during alarm, background, watch UX | UNVERIFIED | — |
+| HV-UI-01 | UI walkthrough | UNVERIFIED | — |
+
 ## Measurements
 
 For each supported combination capture:

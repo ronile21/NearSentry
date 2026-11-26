@@ -2,6 +2,43 @@
 
 All notable NearSentry product releases are recorded here.
 
+## [0.1.0.1] - Unreleased (engineering-complete release candidate; hardware validation pending)
+
+### Added
+- CI workflow, `scripts/verify.sh`, version/metadata, local-first, coverage-floor and Monkey C static gates.
+- Hardware validation plan with numbered cases and build/install/evidence scripts.
+- v0.0.0.1 audit ledger, reconciled release plan, requirement traceability, phone/watch protocol specification, ADR-0008..0015.
+
+### Changed
+- Version metadata unified at 0.1.0.1.
+
+## [0.0.3.1] - Unreleased
+
+### Added
+- Phone/watch protocol 2: ordered (`epoch`/`seq`), acknowledged, retried and resynchronising state delivery; replay-protected watch controls; `watchSync` diagnostics.
+
+### Fixed
+- A delayed or duplicated `ARMED` could silence a newer `ALARM` on the watch.
+
+## [0.0.2.1] - Unreleased
+
+### Fixed
+- Alarm dismissal on Android 9–10 (unsupported authenticator combination) and silent failure when authentication is unavailable; the alarm screen now explains the reason.
+- Alarm screen crashed on Android 8.0 (API 27-only calls).
+- Refused actions (missing prerequisites, authentication failure) are shown in the app instead of being swallowed.
+
+## [0.0.1.1] - Unreleased
+
+### Fixed
+- Grace deadline mixed `elapsedRealtime` with the uptime clock and was delayed by deep sleep; alarm effects were not protected by a wake lock.
+- DEGRADED was invisible: the ongoing notification always claimed protection; ARMING could hang; no reboot/process-death handling.
+- Armed intent and settings were written asynchronously.
+- Dart reference engine diverged from the native engine in two transitions.
+- Telemetry `appVersion` was hard-coded.
+
+### Added
+- Doze-capable health supervision, prerequisite watcher, boot receiver, "NOT protecting" notification, `degradedReason`.
+
 ## [0.0.0.2] - Unreleased
 
 ### Added
