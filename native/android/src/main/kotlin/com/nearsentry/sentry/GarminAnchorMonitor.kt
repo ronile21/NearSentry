@@ -16,9 +16,14 @@ class GarminAnchorMonitor(
 
     @Volatile
     private var ready = false
+    // Connect IQ delivers callbacks on SDK-owned threads/loopers; every field they
+    // touch is therefore volatile or guarded.
+    @Volatile
     private var listener: ((AnchorObservation) -> Unit)? = null
+
+    @Volatile
     private var enrolledAnchorId: String? = null
-    private val devices = linkedMapOf<Long, IQDevice>()
+    private val devices = java.util.Collections.synchronizedMap(linkedMapOf<Long, IQDevice>())
 
     private val sdkListener = object : ConnectIQ.ConnectIQListener {
         override fun onSdkReady() {
@@ -60,7 +65,7 @@ class GarminAnchorMonitor(
 
         // Do not unregister application-message listeners owned by
         // GarminWatchMessenger. Only remove this monitor's device callbacks.
-        devices.values.forEach { device ->
+        synchronized(devices) { devices.values.toList() }.forEach { device ->
             try {
                 connectIQ.unregisterForDeviceEvents(device)
             } catch (_: Exception) {
@@ -80,7 +85,7 @@ class GarminAnchorMonitor(
 
     override fun availableAnchors(): List<AnchorDescriptor> {
         if (ready) refreshDevices(registerEvents = false)
-        return devices.values.map { device ->
+        return synchronized(devices) { devices.values.toList() }.map { device ->
             val status = safeStatus(device)
             AnchorDescriptor(
                 id = device.deviceIdentifier.toString(),
@@ -127,7 +132,7 @@ class GarminAnchorMonitor(
 
     private fun publishCurrentStatus() {
         val id = enrolledAnchorId ?: return
-        val device = devices.values.firstOrNull {
+        val device = synchronized(devices) { devices.values.toList() }.firstOrNull {
             it.deviceIdentifier.toString() == id
         }
         if (device == null) {

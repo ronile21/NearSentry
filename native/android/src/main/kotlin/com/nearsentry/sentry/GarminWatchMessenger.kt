@@ -185,7 +185,7 @@ class GarminWatchMessenger(
         try {
             connectIQ.registerForAppEvents(device, app) { _, _, message, status ->
                 trace("inbound:${status.name.lowercase()}:count=${message.size}")
-                Log.i(TAG, "Inbound app event status=${status.name} message=$message")
+                Log.d(TAG, "Inbound app event status=${status.name} items=${message.size}")
                 if (message.isEmpty()) {
                     inboundListener?.invoke(
                         mapOf(
@@ -234,7 +234,7 @@ class GarminWatchMessenger(
             connectIQ.sendMessage(device, app, payload) { _, _, status ->
                 val result = "watch:message_${status.name.lowercase()}"
                 trace("send_result:$command:${status.name.lowercase()}")
-                Log.i(TAG, "$command -> $result")
+                Log.d(TAG, "$command -> $result")
                 callback(result)
 
                 if (requestOpen) {
@@ -265,7 +265,10 @@ class GarminWatchMessenger(
     }
 
     private fun trace(value: String) {
-        Log.i(TAG, value)
+        // Trace entries can carry device names/identifiers: they feed the in-app
+        // diagnostics view only and are written to logcat solely when explicitly enabled
+        // (`adb shell setprop log.tag.NearSentryWatch DEBUG`).
+        if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, value)
         traceListener?.invoke(value)
     }
 

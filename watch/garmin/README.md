@@ -71,3 +71,15 @@ Connect the Fenix 7X to the computer and copy the generated PRG to:
 `GARMIN\APPS\`
 
 Then disconnect the watch safely and launch NearSentry from the watch's Apps list.
+
+
+## Unit tests (protocol rules)
+
+`test/NearSentryProtocolTest.mc` checks the ordering/admission vectors from `docs/02-specifications/WATCH_PROTOCOL.md`. It is built with a separate jungle so the production build is unaffected:
+
+```bash
+monkeyc -f monkey-test.jungle -o build/NearSentry-test.prg -y "$CIQ_DEVELOPER_KEY" -d fenix7x -t
+monkeydo build/NearSentry-test.prg fenix7x -t
+```
+
+These tests and the watch sources could **not** be compiled or run in the engineering environment (the Fenix 7X device definition needs an authenticated SDK Manager download). `scripts/check-monkeyc-static.py` performs a syntax-level sanity check only. Compilation and the on-device cases in `docs/06-operations/HARDWARE_VALIDATION_PLAN.md` remain required.

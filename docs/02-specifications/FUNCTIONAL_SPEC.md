@@ -99,6 +99,23 @@ UI exposes:
 When explicitly enabled, the diagnostics screen can inject connected, disconnected, transient disconnect, recovery, degraded, alarm, and service-restart scenarios.
 
 
+## Health supervision and degradation
+
+While armed, the Android runtime supervises itself (ADR-0009, ADR-0015):
+
+- a Bluetooth state receiver and a 30 s / 120 s (Doze-capable) health tick verify prerequisites, service liveness and that the Garmin monitor still answers
+- ARMING that does not reach PROTECTED within 20 s becomes DEGRADED
+- every DEGRADED entry posts a high-priority "NearSentry is NOT protecting this phone" notification with the reason, updates the ongoing status notification and appears in the snapshot as `degradedReason`
+- the service restarts, or the user is asked to open the app, after process death, reboot or app update; PROTECTED is shown again only after a fresh PRESENT observation
+
+## Watch synchronisation
+
+State commands to the watch carry `epoch`/`seq`, are acknowledged and retried, and expose `watchSync` (`idle`, `pending`, `confirmed`, `unconfirmed`) in Diagnostics. Specification: `WATCH_PROTOCOL.md`.
+
+## Watch control authorisation
+
+Watch START arms real protection (simulation is switched off and recorded, ADR-0010). Watch STOP disarms only outside ALARM (ADR-0011). Neither can dismiss an alarm.
+
 ## Garmin touch controls
 
 V2 exposes direct touch controls on the watch:

@@ -31,3 +31,8 @@ Until the user explicitly changes this rule:
 ## Current rule
 
 For the current release cycle, `v0.0.0.2` is the authoritative working branch.
+
+
+## Engineering-session exception (ADR-0008)
+
+Automated engineering sessions may be restricted to a tooling-created branch (for example `claude/<name>`) and cannot create tags or version branches. Work from such a session lands on that branch, grouped by version in the version record's commit map. The owner cuts version branches/tags from those commits and performs closure with `close-version`. This exception does not allow writes to `master`, `develop` or a released version branch.

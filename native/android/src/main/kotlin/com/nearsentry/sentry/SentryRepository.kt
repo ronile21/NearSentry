@@ -1,5 +1,6 @@
 package com.nearsentry.sentry
 
+import android.annotation.SuppressLint
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,6 +47,12 @@ data class TelemetryRecord(
     )
 }
 
+/**
+ * Durable store. Armed intent, anchor identity, settings and the runtime generation use
+ * `commit()` (synchronous) on purpose: if the process dies right after the user arms, the
+ * intent must already be on disk. Telemetry uses `apply()`.
+ */
+@SuppressLint("ApplySharedPref")
 class SentryRepository(context: Context) : SentryStore {
     private val preferences =
         context.applicationContext.getSharedPreferences("nearsentry", Context.MODE_PRIVATE)

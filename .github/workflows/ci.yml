@@ -1,51 +1,124 @@
+# NearSentry CI. Runs on every branch (version branches included) and on pull requests.
+# NOTE: GitHub Actions was disabled for this repository at the 0.0.0.1 release. Until it is enabled and a run is
+# recorded, this file is *not* validation evidence; `scripts/verify.sh` is the equivalent local gate.
 name: CI
 
 on:
   push:
-    branches: [ master, develop ]
   pull_request:
-    branches: [ master, develop ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  domain:
+  metadata:
+    name: Metadata, policy and static checks
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version/metadata consistency
+        run: python3 scripts/check-version-consistency.py
+      - name: Local-first policy (no network permission)
+        run: python3 scripts/check-no-network.py
+      - name: Monkey C static sanity (syntax level, not a compiler)
+        run: python3 scripts/check-monkeyc-static.py
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  domain:
+    name: Dart domain
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/domain
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
-      - name: Install domain dependencies
-        working-directory: packages/domain
-        run: dart pub get
-      - name: Format domain
-        working-directory: packages/domain
-        run: dart format --output=none --set-exit-if-changed .
-      - name: Analyze domain
-        working-directory: packages/domain
-        run: dart analyze
-      - name: Test domain
-        working-directory: packages/domain
-        run: dart test
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: dart analyze
+      - run: dart test   # includes the shared state-machine conformance vectors
 
   flutter:
+    name: Flutter app
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.35.7
           channel: stable
-      - name: Install Flutter dependencies
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test --coverage
+      - name: Dependency vulnerabilities (OSV)
+        uses: google/osv-scanner-action/osv-scanner-action@v1.9.2
+        with:
+          scan-args: |-
+            --lockfile=app/pubspec.lock
+        continue-on-error: false
+
+  android:
+    name: Android (Kotlin tests, coverage gate, APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          channel: stable
+      - run: flutter pub get
         working-directory: app
-        run: flutter pub get
-      - name: Format Flutter sources
-        working-directory: app
-        run: dart format --output=none --set-exit-if-changed lib test
-      - name: Analyze Flutter
-        working-directory: app
-        run: flutter analyze
-      - name: Test Flutter
-        working-directory: app
-        run: flutter test
-      - name: Debug APK
-        working-directory: app
+      - name: Debug APK (also generates the git-ignored Gradle wrapper)
         run: flutter build apk --debug
+        working-directory: app
+      - name: Kotlin unit + Robolectric tests, JaCoCo report
+        run: ./gradlew :sentry:testDebugUnitTest :sentry:createDebugUnitTestCoverageReport --console=plain
+        working-directory: app/android
+      - name: Coverage floor for decision logic
+        run: python3 scripts/check-coverage.py
+      - name: Android lint (library)
+        run: ./gradlew :sentry:lintDebug --console=plain
+        working-directory: app/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-reports
+          path: |
+            app/build/sentry/reports
+            app/build/sentry/test-results
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
+
+  garmin:
+    name: Garmin watch app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static check
+        run: python3 scripts/check-monkeyc-static.py
+      - name: Compilation status
+        run: |
+          echo "::notice::The Fenix 7X device definition is distributed through the authenticated Connect IQ SDK Manager and is not available to CI."
+          echo "::notice::Compile with scripts/hardware/build-garmin.sh on a machine with the SDK; this is part of the owner hardware gate (HARDWARE_VALIDATION_PLAN.md)."

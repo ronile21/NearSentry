@@ -35,6 +35,16 @@ If process state is rebuilt while protection was intentionally armed:
 
 A foreground service materially improves survivability but is not an OS-level guarantee. Samsung/Pixel/OEM battery controls must be validated on physical devices. The UI exposes battery optimization status as a recommended prerequisite.
 
-## Reboot
+## Timers, wake lock and Doze (ADR-0009)
 
-Automatic reboot re-arm remains intentionally unimplemented because the existing product requirements require a separate policy/ADR before enabling it.
+- Deadlines are `elapsedRealtime` values; the scheduler is only asked for relative delays and the deadline is re-checked on every wake-up (`DeadlineTimer`).
+- A partial wake lock is held through GRACE and ALARM.
+- A health tick runs every 30 s while awake and through an inexact `setAndAllowWhileIdle` alarm every 120 s. It checks prerequisites and service liveness, asks the Garmin monitor to publish a fresh observation (5 s response timeout), refreshes the alarm wake lock, retries unconfirmed watch commands, and self-heals DEGRADED when the cause is gone.
+- A `BluetoothAdapter.ACTION_STATE_CHANGED` receiver (registered by the service) reacts immediately to Bluetooth being switched off or on.
+- `SCHEDULE_EXACT_ALARM` is deliberately not used.
+
+What Android does **not** guarantee (and NearSentry therefore reports as DEGRADED rather than hiding): service start from the background on Android 12+, Doze alarm punctuality, OEM process killing, delivery of Garmin Connect callbacks while Garmin Connect Mobile is itself frozen.
+
+## Reboot and process death (ADR-0015)
+
+Armed intent survives (`commit()`); a recreated runtime starts DEGRADED; `BOOT_COMPLETED`/`MY_PACKAGE_REPLACED` raise a notification and attempt a revalidating service start; the UI and the health alarm also restart the service. PROTECTED is never shown until a fresh PRESENT observation arrives.

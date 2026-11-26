@@ -25,6 +25,12 @@ android {
         jvmTarget = "17"
     }
 
+    lint {
+        // Errors fail the build; warnings (i18n of the alarm screen, newer library versions) are tracked in the report.
+        abortOnError = true
+        warningsAsErrors = false
+    }
+
     buildTypes {
         debug {
             enableUnitTestCoverage = true

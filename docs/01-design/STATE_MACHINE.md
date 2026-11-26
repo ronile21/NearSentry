@@ -38,3 +38,24 @@ Repeated absent observations while already in GRACE do not extend the original d
 ## Process recovery
 
 Persisted `armedIntended=true` does not restore a false PROTECTED state. A recreated native runtime starts DEGRADED/ARMING and requires fresh monitor validation.
+
+## Conformance vectors
+
+`docs/02-specifications/state_machine_vectors.json` lists the expected result of every one of the 10 events in every one of the 6 states (60 vectors). The Dart reference engine (`packages/domain`) and the Android engine (`native/android`) are both tested against that file; a divergence fails CI.
+
+## Health-driven transitions (Android runtime)
+
+The coordinator raises DEGRADED, with the reason stored in telemetry, the snapshot (`degradedReason`) and a high-priority notification, for:
+
+- `required_prerequisite_lost:<ids>` (Bluetooth off, permission revoked, notifications disabled), from the Bluetooth state receiver or the health tick
+- `foreground_service_stopped` / `foreground_service_not_running`
+- `monitor_not_responding` (no observation within 5 s of a refresh request)
+- `arming_validation_timeout` (ARMING longer than 20 s)
+- `process_restarted_revalidation_required`, `device_restarted_revalidation_required`, `service_start_blocked_after_restart`
+- Garmin SDK reasons (`connectiq_*`)
+
+Leaving DEGRADED always goes through ARMING and a fresh PRESENT observation. See ADR-0009 and ADR-0015.
+
+## Known policy gaps
+
+`GRACE + degraded → DEGRADED` discards the pending alarm (ADR-0014, owner decision D-1).

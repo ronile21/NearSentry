@@ -15,6 +15,12 @@
 - **FR-011** Process/UI recreation must not silently disarm an armed native sentry.
 - **FR-012** Device reboot behavior must be explicit and observable; auto-rearm, if implemented, requires a documented policy.
 
+- **FR-013** Whenever the runtime cannot trust its monitoring signal while armed (service stopped, Bluetooth off, permission lost, monitor not answering, arming not completing, process/device restart) the state is DEGRADED and the user is told through a high-priority notification, the status notification and the app. It is never presented as protected.
+- **FR-014** Alarm dismissal outcomes (success, cancelled, failed, unavailable) are explicit and an unavailable authenticator never dismisses the alarm.
+- **FR-015** Phone→watch state delivery is ordered and acknowledged (ADR-0013); a delayed or duplicated message never overrides a newer one, and an unconfirmed state is visible (`watchSync`).
+- **FR-016** Watch-originated controls cannot dismiss an active alarm and cannot be replayed (ADR-0011).
+- **FR-017** Grace deadlines and alarm effects are enforced in the monotonic clock domain while the CPU is held awake (ADR-0009).
+
 ## Non-functional requirements
 
 - **NFR-001 Reliability:** detection must survive Flutter UI process recreation.
