@@ -1,6 +1,9 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
+    jacoco
 }
 
 android {
@@ -30,6 +33,21 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric loads classes through its own loader; without this the coverage
+            // agent would report 0% for everything exercised under Robolectric.
+            it.extensions.configure<JacocoTaskExtension> {
+                isIncludeNoLocationClasses = true
+                excludes = listOf("jdk.internal.*")
+            }
+            // Robolectric needs the android-all jar. In sandboxes that cannot reach Maven
+            // Central, point ROBOLECTRIC_DEPENDENCY_DIR at a pre-downloaded directory.
+            System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")?.let { dir ->
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", dir)
+            }
+        }
     }
 }
 
@@ -41,4 +59,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }
