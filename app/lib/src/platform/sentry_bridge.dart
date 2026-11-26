@@ -7,10 +7,8 @@ import '../models/sentry_models.dart';
 class SentryBridge {
   const SentryBridge();
 
-  static const MethodChannel _methods =
-      MethodChannel('nearsentry/control');
-  static const EventChannel _events =
-      EventChannel('nearsentry/events');
+  static const MethodChannel _methods = MethodChannel('nearsentry/control');
+  static const EventChannel _events = EventChannel('nearsentry/events');
 
   Stream<Map<Object?, Object?>> get events => _events
       .receiveBroadcastStream()
@@ -52,8 +50,7 @@ class SentryBridge {
   Future<void> enrollAnchor(String id) =>
       _methods.invokeMethod<void>('enrollAnchor', <String, Object>{'id': id});
 
-  Future<void> pingWatch() =>
-      _methods.invokeMethod<void>('pingWatch');
+  Future<void> pingWatch() => _methods.invokeMethod<void>('pingWatch');
 
   Future<void> testWatchAlarm() =>
       _methods.invokeMethod<void>('testWatchAlarm');
@@ -78,8 +75,7 @@ class SentryBridge {
         <String, Object>{'id': id},
       );
 
-  Future<void> simulate(String action) =>
-      _methods.invokeMethod<void>(
+  Future<void> simulate(String action) => _methods.invokeMethod<void>(
         'simulate',
         <String, Object>{'action': action},
       );

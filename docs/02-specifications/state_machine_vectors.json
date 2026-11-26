@@ -1,0 +1,606 @@
+{
+ "description": "Cross-implementation conformance vectors for the protection state machine. Setup events run at t=0ms,1ms,100ms (arm, anchor_present, anchor_absent), grace period 3000ms (deadline 3100ms); the tested event runs at t=5000ms except grace_expired_early (3099ms) and grace_expired_due (3100ms). Both packages/domain (Dart) and native/android (Kotlin) must satisfy every vector.",
+ "gracePeriodMs": 3000,
+ "vectors": [
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "arm",
+   "to": "arming",
+   "accepted": true
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "disarm",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "anchor_present",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "anchor_absent",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "grace_expired_early",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "grace_expired_due",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "degraded",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "runtime_recovered",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "authenticated_dismissal",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "disarmed",
+   "setup": [],
+   "event": "service_restarted",
+   "to": "disarmed",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "arm",
+   "to": "arming",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "disarm",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "anchor_present",
+   "to": "protected",
+   "accepted": true
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "anchor_absent",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "grace_expired_early",
+   "to": "arming",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "grace_expired_due",
+   "to": "arming",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "degraded",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "runtime_recovered",
+   "to": "arming",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "authenticated_dismissal",
+   "to": "arming",
+   "accepted": false
+  },
+  {
+   "from": "arming",
+   "setup": [
+    "arm"
+   ],
+   "event": "service_restarted",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "arm",
+   "to": "protected",
+   "accepted": false
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "disarm",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "anchor_present",
+   "to": "protected",
+   "accepted": true
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "anchor_absent",
+   "to": "grace",
+   "accepted": true
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "grace_expired_early",
+   "to": "protected",
+   "accepted": false
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "grace_expired_due",
+   "to": "protected",
+   "accepted": false
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "degraded",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "runtime_recovered",
+   "to": "protected",
+   "accepted": false
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "authenticated_dismissal",
+   "to": "protected",
+   "accepted": false
+  },
+  {
+   "from": "protected",
+   "setup": [
+    "arm",
+    "anchor_present"
+   ],
+   "event": "service_restarted",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "arm",
+   "to": "grace",
+   "accepted": false
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "disarm",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "anchor_present",
+   "to": "protected",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "anchor_absent",
+   "to": "grace",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "grace_expired_early",
+   "to": "grace",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "grace_expired_due",
+   "to": "alarm",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "degraded",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "runtime_recovered",
+   "to": "grace",
+   "accepted": false
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "authenticated_dismissal",
+   "to": "grace",
+   "accepted": false
+  },
+  {
+   "from": "grace",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent"
+   ],
+   "event": "service_restarted",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "arm",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "disarm",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "anchor_present",
+   "to": "protected",
+   "accepted": true
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "anchor_absent",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "grace_expired_early",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "grace_expired_due",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "degraded",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "runtime_recovered",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "authenticated_dismissal",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "alarm",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "anchor_absent",
+    "grace_expired_due"
+   ],
+   "event": "service_restarted",
+   "to": "alarm",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "arm",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "disarm",
+   "to": "disarmed",
+   "accepted": true
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "anchor_present",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "anchor_absent",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "grace_expired_early",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "grace_expired_due",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "degraded",
+   "to": "degraded",
+   "accepted": true
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "runtime_recovered",
+   "to": "arming",
+   "accepted": true
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "authenticated_dismissal",
+   "to": "degraded",
+   "accepted": false
+  },
+  {
+   "from": "degraded",
+   "setup": [
+    "arm",
+    "anchor_present",
+    "degraded"
+   ],
+   "event": "service_restarted",
+   "to": "arming",
+   "accepted": true
+  }
+ ]
+}

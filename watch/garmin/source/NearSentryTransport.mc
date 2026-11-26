@@ -42,22 +42,30 @@ class NearSentryBackgroundTransmitListener extends Communications.ConnectionList
 }
 
 module NearSentryTransport {
-    function ackPayload(command, status) {
-        return {
+    function ackPayload(command, status, data) {
+        var payload = {
             "type" => "ACK",
-            "protocol" => 1,
+            "protocol" => 2,
             "command" => command,
             "status" => status,
-            "armed" => NearSentryState.isArmed()
+            "armed" => NearSentryState.isArmed(),
+            "knownEpoch" => NearSentryProtocol.knownEpoch()
         };
+        var epoch = NearSentryProtocol.echo(data, "epoch");
+        var seq = NearSentryProtocol.echo(data, "seq");
+        if (epoch != null) { payload["epoch"] = epoch; }
+        if (seq != null) { payload["seq"] = seq; }
+        return payload;
     }
 
     function controlPayload(action) {
         return {
             "type" => "CONTROL",
-            "protocol" => 1,
+            "protocol" => 2,
             "action" => action,
-            "armed" => NearSentryState.isArmed()
+            "armed" => NearSentryState.isArmed(),
+            "wepoch" => NearSentryProtocol.watchEpoch(),
+            "cseq" => NearSentryProtocol.nextControlSeq()
         };
     }
 
@@ -73,10 +81,10 @@ module NearSentryTransport {
         }
     }
 
-    function sendAck(command, status) as Void {
+    function sendAck(command, status, data) as Void {
         try {
             Communications.transmit(
-                ackPayload(command, status),
+                ackPayload(command, status, data),
                 {},
                 new NearSentryTransmitListener(command)
             );
@@ -86,10 +94,10 @@ module NearSentryTransport {
     }
 
     (:background)
-    function sendBackgroundAck(command, status, exitData) as Void {
+    function sendBackgroundAck(command, status, data, exitData) as Void {
         try {
             Communications.transmit(
-                ackPayload(command, status),
+                ackPayload(command, status, data),
                 {},
                 new NearSentryBackgroundTransmitListener(exitData, command)
             );

@@ -95,6 +95,12 @@ class SentryRepository(context: Context) : SentryStore {
         return next
     }
 
+    override fun nextWatchEpoch(floor: Int): Int {
+        val next = maxOf(preferences.getInt("watchEpoch", 0) + 1, floor)
+        preferences.edit().putInt("watchEpoch", next).commit()
+        return next
+    }
+
     override fun runtimeGeneration(): Int = preferences.getInt("runtimeGeneration", 0)
 
     override fun appendTelemetry(record: TelemetryRecord) {

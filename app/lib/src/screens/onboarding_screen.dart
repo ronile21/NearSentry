@@ -38,7 +38,8 @@ class OnboardingScreen extends StatelessWidget {
               const SizedBox(height: 16),
               const _Point(
                 icon: Icons.phone_android,
-                text: 'Android-first, with monitoring owned by the native runtime.',
+                text:
+                    'Android-first, with monitoring owned by the native runtime.',
               ),
               const _Point(
                 icon: Icons.lock_outline,
@@ -46,7 +47,8 @@ class OnboardingScreen extends StatelessWidget {
               ),
               const _Point(
                 icon: Icons.fingerprint,
-                text: 'Alarm dismissal uses device authentication when available.',
+                text:
+                    'Alarm dismissal uses device authentication when available.',
               ),
               const Spacer(),
               SizedBox(

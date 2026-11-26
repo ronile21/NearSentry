@@ -17,6 +17,12 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             return;
         }
 
+        // Stale or duplicated messages are acknowledged but never applied.
+        if (NearSentryProtocol.admit(data) == NearSentryProtocol.ADMIT_STALE) {
+            NearSentryTransport.sendBackgroundAck(command, "stale", data, null);
+            return;
+        }
+
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
 
@@ -46,8 +52,10 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             requestWake("NearSentry alarm - open app");
         }
 
+        // The foreground receives `data` through onBackgroundData and must not
+        // re-run admission: this delegate already recorded the message.
         NearSentryTransport.sendBackgroundAck(
-            command, "background_received", data
+            command, "background_received", data, data
         );
     }
 

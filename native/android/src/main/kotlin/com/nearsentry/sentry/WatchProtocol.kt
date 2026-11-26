@@ -1,0 +1,74 @@
+package com.nearsentry.sentry
+
+/**
+ * Phone <-> watch message contract (protocol 2). Pure and shared by tests; the
+ * Monkey C side implements the same rules (`NearSentryProtocol.mc`) and is checked
+ * against the same vectors in `docs/02-specifications/WATCH_PROTOCOL.md`.
+ *
+ * Ordering model: every phone message carries `epoch` (a persisted counter that
+ * increases every time the phone runtime is created) and `seq` (counter inside the
+ * epoch). The watch applies a message only if `(epoch, seq)` is strictly greater
+ * than the last one it applied, so a delayed or duplicated `ARMED` can never
+ * silence a newer `ALARM`.
+ */
+object WatchProtocol {
+    const val VERSION = 2
+
+    val RELIABLE_COMMANDS = setOf("ARMED", "DISARMED", "ALARM", "ALARM_STOP")
+
+    fun outbound(
+        command: String,
+        graceMs: Int,
+        reason: String,
+        epoch: Int,
+        seq: Int,
+    ): Map<String, Any> = mapOf(
+        "protocol" to VERSION,
+        "command" to command,
+        "graceMs" to graceMs,
+        "reason" to reason,
+        "epoch" to epoch,
+        "seq" to seq,
+    )
+
+    /** Strictly-newer test used identically by the watch. */
+    fun isNewer(epoch: Int, seq: Int, lastEpoch: Int, lastSeq: Int): Boolean =
+        epoch > lastEpoch || (epoch == lastEpoch && seq > lastSeq)
+
+    data class Ack(
+        val command: String,
+        val status: String,
+        val armed: Boolean?,
+        val epoch: Int?,
+        val seq: Int?,
+    )
+
+    fun parseAck(payload: Map<String, Any?>): Ack = Ack(
+        command = payload["command"]?.toString() ?: "unknown",
+        status = payload["status"]?.toString() ?: "unknown",
+        armed = when (val value = payload["armed"]) {
+            is Boolean -> value
+            null -> null
+            else -> value.toString().toBooleanStrictOrNull()
+        },
+        epoch = (payload["epoch"] as? Number)?.toInt(),
+        seq = (payload["seq"] as? Number)?.toInt(),
+    )
+
+    /** Watch-originated control messages: `wepoch`/`cseq` give the phone idempotency. */
+    class ControlDeduplicator {
+        private var lastEpoch = Int.MIN_VALUE
+        private var lastSeq = Int.MIN_VALUE
+
+        /** Returns true when the control message must be applied. */
+        fun accept(payload: Map<String, Any?>): Boolean {
+            val epoch = (payload["wepoch"] as? Number)?.toInt()
+            val seq = (payload["cseq"] as? Number)?.toInt()
+            if (epoch == null || seq == null) return true // legacy watch: no ordering info
+            if (!isNewer(epoch, seq, lastEpoch, lastSeq)) return false
+            lastEpoch = epoch
+            lastSeq = seq
+            return true
+        }
+    }
+}

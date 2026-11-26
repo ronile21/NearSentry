@@ -17,6 +17,7 @@ class NearSentryWatchApp extends Application.AppBase {
 
     function onStart(state) as Void {
         registerForegroundMessages();
+        NearSentryProtocol.startWatchEpoch();
         NearSentryBackgroundPolicy.sync(NearSentryState.isArmed());
         NearSentryState.setLastCommand("BOOT-3");
     }
@@ -63,12 +64,18 @@ class NearSentryWatchApp extends Application.AppBase {
 
     function onForegroundPhoneMessage(msg as Communications.PhoneAppMessage) as Void {
         var command = NearSentryState.commandFrom(msg.data);
+        if (command == null) { return; }
+
+        // Stale or duplicated messages are acknowledged but never applied.
+        if (NearSentryProtocol.admit(msg.data) == NearSentryProtocol.ADMIT_STALE) {
+            NearSentryTransport.sendAck(command, "stale", msg.data);
+            return;
+        }
+
         if (_controller != null) {
             _controller.handlePhoneMessage(msg.data);
         }
-        if (command != null) {
-            NearSentryTransport.sendAck(command, "foreground_received");
-        }
+        NearSentryTransport.sendAck(command, "foreground_received", msg.data);
     }
 
     function onBackgroundData(data) as Void {

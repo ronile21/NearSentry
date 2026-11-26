@@ -626,3 +626,209 @@ class ProtectionCoordinatorTest {
         assertTrue(rig.time.pendingCount() <= pending)
     }
 }
+
+class WatchSynchronizationTest {
+    private val rig = Rig()
+
+    private fun lastPayload() = rig.watch.sent.last()
+
+    @Test
+    fun everyStateCommandCarriesEpochAndIncreasingSequence() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.time.advance(3_000)
+        val seqs = rig.watch.sent.map { it["seq"] as Int }
+        assertEquals(seqs.sorted(), seqs)
+        assertEquals(seqs.size, seqs.toSet().size)
+        assertTrue(rig.watch.sent.all { it["epoch"] == rig.coordinator.snapshot()["watchEpoch"] })
+        assertTrue(rig.watch.sent.all { it["protocol"] == WatchProtocol.VERSION })
+    }
+
+    @Test
+    fun acknowledgedCommandIsConfirmed() {
+        rig.armAndProtect()
+        rig.time.advance(100)
+        assertEquals("confirmed", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun unacknowledgedCommandIsRetriedThenReportedUnconfirmed() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val armedSends = { rig.watch.commands().count { it == "ARMED" } }
+        assertEquals(1, armedSends())
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS)
+        assertEquals(2, armedSends())
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS)
+        assertEquals(3, armedSends())
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS)
+        assertEquals("unconfirmed", rig.coordinator.snapshot()["watchSync"])
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS * 3)
+        assertEquals("no endless retry storm", 3, armedSends())
+    }
+
+    @Test
+    fun lateAckOfAnEarlierAttemptStillConfirms() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val first = rig.watch.sent.last { it["command"] == "ARMED" }
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS)
+        rig.watch.inbound!!(rig.watch.ack(first))
+        rig.time.runPending()
+        assertEquals("confirmed", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun ackFromAnotherEpochDoesNotConfirm() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val sent = rig.watch.sent.last { it["command"] == "ARMED" }
+        rig.watch.inbound!!(rig.watch.ack(sent) + mapOf("epoch" to 9_999))
+        rig.time.runPending()
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun legacyAckWithoutSequenceConfirmsByCommandName() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        rig.watch.inbound!!(mapOf("type" to "ACK", "command" to "ARMED", "status" to "ok", "armed" to true))
+        rig.time.runPending()
+        assertEquals("confirmed", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun newerStateCommandSupersedesAnOlderUnconfirmedOne() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.time.advance(3_000)
+        // ALARM is now the pending command; an ACK for the old ARMED must not confirm it.
+        val armed = rig.watch.sent.first { it["command"] == "ARMED" }
+        rig.watch.inbound!!(rig.watch.ack(armed))
+        rig.time.runPending()
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+        val alarm = rig.watch.sent.last { it["command"] == "ALARM" }
+        rig.watch.inbound!!(rig.watch.ack(alarm))
+        rig.time.runPending()
+        assertEquals("confirmed", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun healthTickResendsAnUnconfirmedCommand() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS * 3)
+        assertEquals("unconfirmed", rig.coordinator.snapshot()["watchSync"])
+        val before = rig.watch.commands().count { it == "ARMED" }
+        rig.ticker.fire()
+        assertEquals(before + 1, rig.watch.commands().count { it == "ARMED" })
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun diagnosticCommandsAreNotRetried() {
+        rig.watch.autoAck = false
+        rig.coordinator.pingWatch()
+        rig.time.advance(ProtectionCoordinator.WATCH_ACK_TIMEOUT_MS * 4)
+        assertEquals(1, rig.watch.commands().count { it == "PING" })
+        assertEquals("idle", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun duplicatedWatchControlIsAppliedOnce() {
+        val start = mapOf<String, Any?>("type" to "CONTROL", "action" to "START", "wepoch" to 3, "cseq" to 1)
+        rig.watch.inbound!!(start)
+        rig.time.runPending()
+        assertEquals(NativeProtectionState.ARMING, rig.rigState())
+        val armsBefore = rig.host.startCount
+        rig.watch.inbound!!(start)
+        rig.time.runPending()
+        assertEquals(armsBefore, rig.host.startCount)
+        assertEquals("watch:control_duplicate_ignored", rig.coordinator.snapshot()["watchAppStatus"])
+    }
+
+    @Test
+    fun staleWatchStopReplayCannotDisarmALaterSession() {
+        rig.watch.inbound!!(mapOf("type" to "CONTROL", "action" to "START", "wepoch" to 3, "cseq" to 2))
+        rig.time.runPending()
+        rig.startService()
+        rig.emit(AnchorStatus.PRESENT)
+        rig.watch.inbound!!(mapOf("type" to "CONTROL", "action" to "STOP", "wepoch" to 3, "cseq" to 1))
+        rig.time.runPending()
+        assertEquals(NativeProtectionState.PROTECTED, rig.rigState())
+    }
+
+    @Test
+    fun restartedRuntimeUsesAHigherEpoch() {
+        rig.armAndProtect()
+        val first = rig.coordinator.snapshot()["watchEpoch"] as Int
+        rig.restartProcess()
+        val second = rig.coordinator.snapshot()["watchEpoch"] as Int
+        assertTrue(second > first)
+    }
+
+    @Test
+    fun watchStartWhileAlreadyProtectedReassertsArmedState() {
+        rig.armAndProtect()
+        val before = rig.watch.commands().count { it == "ARMED" }
+        rig.watch.inbound!!(mapOf("type" to "CONTROL", "action" to "START"))
+        rig.time.runPending()
+        assertEquals(before + 1, rig.watch.commands().count { it == "ARMED" })
+    }
+
+    @Test
+    fun staleAckWithAHigherWatchEpochTriggersResynchronization() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val sent = rig.watch.sent.last { it["command"] == "ARMED" }
+        val epochBefore = rig.coordinator.snapshot()["watchEpoch"] as Int
+        rig.watch.inbound!!(
+            rig.watch.ack(sent, status = "stale") + mapOf("knownEpoch" to epochBefore + 500),
+        )
+        rig.time.runPending()
+        val epochAfter = rig.coordinator.snapshot()["watchEpoch"] as Int
+        assertEquals(epochBefore + 501, epochAfter)
+        val resent = rig.watch.sent.last()
+        assertEquals("ARMED", resent["command"])
+        assertEquals(epochAfter, resent["epoch"])
+        assertEquals(1, resent["seq"])
+        rig.watch.inbound!!(rig.watch.ack(resent))
+        rig.time.runPending()
+        assertEquals("confirmed", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun staleAckForADuplicateOfAnAppliedMessageDoesNotResync() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val sent = rig.watch.sent.last { it["command"] == "ARMED" }
+        val epoch = rig.coordinator.snapshot()["watchEpoch"] as Int
+        rig.watch.inbound!!(rig.watch.ack(sent, status = "stale") + mapOf("knownEpoch" to epoch))
+        rig.time.runPending()
+        assertEquals(epoch, rig.coordinator.snapshot()["watchEpoch"])
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun staleAckFromALowerEpochIsIgnored() {
+        rig.watch.autoAck = false
+        rig.armAndProtect()
+        val sent = rig.watch.sent.last { it["command"] == "ARMED" }
+        val epoch = rig.coordinator.snapshot()["watchEpoch"] as Int
+        rig.watch.inbound!!(rig.watch.ack(sent, status = "stale") + mapOf("knownEpoch" to epoch - 1))
+        rig.time.runPending()
+        assertEquals(epoch, rig.coordinator.snapshot()["watchEpoch"])
+        assertEquals("pending", rig.coordinator.snapshot()["watchSync"])
+    }
+
+    @Test
+    fun epochNeverDecreasesAfterAppDataIsCleared() {
+        val first = rig.coordinator.snapshot()["watchEpoch"] as Int
+        val wiped = Rig(epochSeconds = first.toLong() + 10)
+        assertTrue((wiped.coordinator.snapshot()["watchEpoch"] as Int) > first)
+    }
+
+    private fun Rig.rigState() = this.coordinator.state()
+}

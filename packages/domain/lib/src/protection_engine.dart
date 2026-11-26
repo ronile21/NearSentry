@@ -54,9 +54,13 @@ final class ProtectionEngine {
         } else if (event is DisarmRequested) {
           next = ProtectionState.disarmed;
           reason = 'disarm_requested';
+        } else if (event is AnchorLost) {
+          next = ProtectionState.disarmed;
+          reason = 'anchor_not_present_at_arm';
         } else if (event is RuntimeDegraded ||
             event is PermissionLost ||
-            event is BluetoothDisabled) {
+            event is BluetoothDisabled ||
+            event is ServiceRestarted) {
           next = ProtectionState.degraded;
           reason = _degradedReason(event);
         } else {

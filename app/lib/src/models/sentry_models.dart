@@ -46,6 +46,8 @@ class SentrySnapshot {
     required this.watchLastCommand,
     required this.watchLastAck,
     required this.watchTransportTrace,
+    required this.watchSync,
+    required this.degradedReason,
     required this.message,
     required this.graceRemainingMs,
     required this.prerequisites,
@@ -61,6 +63,12 @@ class SentrySnapshot {
   final String watchLastCommand;
   final String watchLastAck;
   final String watchTransportTrace;
+
+  /// idle | pending | confirmed | unconfirmed (phone -> watch state delivery).
+  final String watchSync;
+
+  /// Why monitoring is degraded; null unless the state is degraded.
+  final String? degradedReason;
   final String message;
   final int? graceRemainingMs;
   final List<Prerequisite> prerequisites;
@@ -79,6 +87,8 @@ class SentrySnapshot {
         watchLastCommand: 'none',
         watchLastAck: 'none',
         watchTransportTrace: 'none',
+        watchSync: 'idle',
+        degradedReason: null,
         message: 'Initializing protection runtime…',
         graceRemainingMs: null,
         prerequisites: <Prerequisite>[],
@@ -96,8 +106,9 @@ class SentrySnapshot {
       watchAppStatus: map['watchAppStatus']?.toString() ?? 'not_checked',
       watchLastCommand: map['watchLastCommand']?.toString() ?? 'none',
       watchLastAck: map['watchLastAck']?.toString() ?? 'none',
-      watchTransportTrace:
-          map['watchTransportTrace']?.toString() ?? 'none',
+      watchTransportTrace: map['watchTransportTrace']?.toString() ?? 'none',
+      watchSync: map['watchSync']?.toString() ?? 'idle',
+      degradedReason: map['degradedReason']?.toString(),
       message: map['message']?.toString() ?? '',
       graceRemainingMs: (map['graceRemainingMs'] as num?)?.toInt(),
       prerequisites: rawPrerequisites is List
@@ -198,8 +209,7 @@ class AppSettings {
       graceSeconds: (map['graceSeconds'] as num?)?.toInt() ?? 3,
       soundEnabled: map['soundEnabled'] != false,
       vibrationEnabled: map['vibrationEnabled'] != false,
-      telemetryRetention:
-          (map['telemetryRetention'] as num?)?.toInt() ?? 250,
+      telemetryRetention: (map['telemetryRetention'] as num?)?.toInt() ?? 250,
       simulationMode: map['simulationMode'] == true,
     );
   }

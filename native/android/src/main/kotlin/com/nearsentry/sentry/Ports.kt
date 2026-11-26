@@ -87,6 +87,13 @@ interface SentryStore {
     fun armedIntended(): Boolean
     fun setArmedIntended(value: Boolean)
     fun nextRuntimeGeneration(): Int
+
+    /**
+     * Persisted counter identifying this phone-runtime incarnation for watch ordering.
+     * Returns `max(previous + 1, floor)`, so it never decreases even if app data is
+     * cleared (the floor is wall-clock seconds, see ADR-0013).
+     */
+    fun nextWatchEpoch(floor: Int): Int
     fun runtimeGeneration(): Int
     fun appendTelemetry(record: TelemetryRecord)
     fun telemetry(): List<Map<String, Any?>>

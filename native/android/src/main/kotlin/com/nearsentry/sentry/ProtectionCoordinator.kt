@@ -31,6 +31,7 @@ class ProtectionCoordinator(
     private val ticker: HealthTicker,
     private val appVersion: String,
     private val wallClock: () -> String = { Instant.now().toString() },
+    private val epochSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private val engine = NativeProtectionEngine()
     private val graceTimer = DeadlineTimer(clock, scheduler)
@@ -49,6 +50,22 @@ class ProtectionCoordinator(
     private var lastWatchTransportTrace = "none"
     private var watchListenAttempt = 0
     private var countdown: Cancellable? = null
+
+    private var watchEpoch = store.nextWatchEpoch(epochSeconds().toInt())
+    private var watchSeq = 0
+    private var pendingWatch: PendingWatchCommand? = null
+    private var pendingWatchTimer: Cancellable? = null
+    private var watchSync = "idle"
+    private val controlDeduplicator = WatchProtocol.ControlDeduplicator()
+
+    private class PendingWatchCommand(
+        val command: String,
+        val reason: String,
+        val requestOpen: Boolean,
+        var firstSeq: Int,
+        var lastSeq: Int,
+        var attempts: Int,
+    )
 
     init {
         watch.setInboundListener { payload ->
@@ -106,6 +123,8 @@ class ProtectionCoordinator(
             "watchLastCommand" to lastWatchCommand,
             "watchLastAck" to lastWatchAck,
             "watchTransportTrace" to lastWatchTransportTrace,
+            "watchSync" to watchSync,
+            "watchEpoch" to watchEpoch,
             "message" to lastMessage,
             "degradedReason" to degradedReason,
             "graceRemainingMs" to remaining,
@@ -354,6 +373,7 @@ class ProtectionCoordinator(
     // ----------------------------------------------------------- health ticker
 
     fun onHealthTick() {
+        retryUnconfirmedWatchCommand()
         if (!store.armedIntended()) return
         when (engine.state) {
             NativeProtectionState.DISARMED -> Unit
@@ -677,11 +697,10 @@ class ProtectionCoordinator(
     private fun handleWatchInbound(payload: Map<String, Any?>) {
         when (payload["type"]?.toString()?.uppercase()) {
             "ACK" -> {
-                val command = payload["command"]?.toString() ?: "unknown"
-                val status = payload["status"]?.toString() ?: "unknown"
-                val armed = payload["armed"]?.toString() ?: "unknown"
-                lastWatchAck = "$command / $status / armed=$armed"
+                val ack = WatchProtocol.parseAck(payload)
+                lastWatchAck = "${ack.command} / ${ack.status} / armed=${ack.armed ?: "unknown"}"
                 lastWatchAppStatus = "watch:ack_received"
+                if (ack.status == "stale") resyncWatchEpoch(payload) else confirmPendingWatchCommand(ack)
             }
 
             "CONTROL" -> handleWatchControl(payload)
@@ -691,6 +710,10 @@ class ProtectionCoordinator(
     }
 
     private fun handleWatchControl(payload: Map<String, Any?>) {
+        if (!controlDeduplicator.accept(payload)) {
+            lastWatchAppStatus = "watch:control_duplicate_ignored"
+            return
+        }
         val action = payload["action"]?.toString()?.uppercase() ?: "UNKNOWN"
         lastWatchAck = "CONTROL / $action"
 
@@ -726,6 +749,9 @@ class ProtectionCoordinator(
                 arm()
             } else {
                 host.startMonitoringService()
+                if (engine.state == NativeProtectionState.PROTECTED) {
+                    sendWatchCommand("ARMED", false, "watch_start_already_protected")
+                }
             }
             lastWatchAppStatus = "watch:control_start_received"
             lastMessage = "Protection started from Garmin watch"
@@ -817,11 +843,23 @@ class ProtectionCoordinator(
             publishSnapshot()
             return
         }
-        val payload = mapOf<String, Any>(
-            "protocol" to PROTOCOL_VERSION,
-            "command" to command,
-            "graceMs" to store.settings().graceSeconds * 1000,
-            "reason" to reason,
+        val seq = ++watchSeq
+        if (command in WatchProtocol.RELIABLE_COMMANDS) {
+            // A newer state command supersedes any older unconfirmed one.
+            pendingWatch = PendingWatchCommand(command, reason, requestOpen, seq, seq, 1)
+            watchSync = "pending"
+            armWatchRetry()
+        }
+        transmitToWatch(command, reason, requestOpen, seq)
+    }
+
+    private fun transmitToWatch(command: String, reason: String, requestOpen: Boolean, seq: Int) {
+        val payload = WatchProtocol.outbound(
+            command = command,
+            graceMs = store.settings().graceSeconds * 1000,
+            reason = reason,
+            epoch = watchEpoch,
+            seq = seq,
         )
         watch.send(store.anchorId(), payload, requestOpen) { status ->
             scheduler.postDelayed(0) {
@@ -829,6 +867,68 @@ class ProtectionCoordinator(
                 publishSnapshot()
             }
         }
+    }
+
+    private fun armWatchRetry() {
+        pendingWatchTimer?.cancel()
+        pendingWatchTimer = scheduler.postDelayed(WATCH_ACK_TIMEOUT_MS) { onWatchAckTimeout() }
+    }
+
+    private fun onWatchAckTimeout() {
+        val pending = pendingWatch ?: return
+        if (pending.attempts >= WATCH_MAX_ATTEMPTS) {
+            watchSync = "unconfirmed"
+            publishSnapshot()
+            return
+        }
+        pending.attempts += 1
+        pending.lastSeq = ++watchSeq
+        transmitToWatch(pending.command, pending.reason, pending.requestOpen, pending.lastSeq)
+        armWatchRetry()
+    }
+
+    private fun confirmPendingWatchCommand(ack: WatchProtocol.Ack) {
+        val pending = pendingWatch ?: return
+        val matchesSeq = ack.epoch == watchEpoch && ack.seq != null &&
+            ack.seq in pending.firstSeq..pending.lastSeq
+        // Legacy watch app (protocol 1) acknowledges by command name only.
+        val matchesLegacy = ack.seq == null && ack.command == pending.command
+        if (!matchesSeq && !matchesLegacy) return
+        pendingWatch = null
+        pendingWatchTimer?.cancel()
+        pendingWatchTimer = null
+        watchSync = "confirmed"
+    }
+
+    /**
+     * The watch rejected our message as stale although it is newer from our point of
+     * view (watch remembers a higher epoch, e.g. after a clock regression). Jump above
+     * the watch's epoch and re-offer the pending command so the pair cannot lock up.
+     */
+    private fun resyncWatchEpoch(payload: Map<String, Any?>) {
+        val known = (payload["knownEpoch"] as? Number)?.toInt() ?: return
+        // Same or lower epoch: a delayed duplicate of an already-applied message.
+        if (known <= watchEpoch) return
+        watchEpoch = store.nextWatchEpoch(known + 1)
+        watchSeq = 0
+        lastWatchAppStatus = "watch:epoch_resynchronized"
+        val pending = pendingWatch ?: return
+        pending.attempts = 1
+        pending.lastSeq = ++watchSeq
+        pending.firstSeq = pending.lastSeq
+        transmitToWatch(pending.command, pending.reason, pending.requestOpen, pending.lastSeq)
+        armWatchRetry()
+    }
+
+    /** Re-offers an unconfirmed state command; called from the health tick. */
+    private fun retryUnconfirmedWatchCommand() {
+        val pending = pendingWatch ?: return
+        if (watchSync != "unconfirmed") return
+        pending.attempts = 1
+        pending.lastSeq = ++watchSeq
+        watchSync = "pending"
+        transmitToWatch(pending.command, pending.reason, pending.requestOpen, pending.lastSeq)
+        armWatchRetry()
     }
 
     private fun simulated(id: String, status: AnchorStatus, reason: String) = AnchorObservation(
@@ -841,7 +941,8 @@ class ProtectionCoordinator(
     )
 
     companion object {
-        const val PROTOCOL_VERSION = 1
+        const val WATCH_ACK_TIMEOUT_MS = 4_000L
+        const val WATCH_MAX_ATTEMPTS = 3
         const val ARMING_TIMEOUT_MS = 20_000L
         const val HEALTH_INTERVAL_MS = 30_000L
         const val REFRESH_RESPONSE_TIMEOUT_MS = 5_000L

@@ -91,6 +91,11 @@ class FakeStore : SentryStore {
     }
 
     override fun nextRuntimeGeneration() = ++generation
+    private var watchEpoch = 0
+    override fun nextWatchEpoch(floor: Int): Int {
+        watchEpoch = maxOf(watchEpoch + 1, floor)
+        return watchEpoch
+    }
     override fun runtimeGeneration() = generation
     override fun appendTelemetry(record: TelemetryRecord) {
         records += record
@@ -145,7 +150,9 @@ class FakeMonitor(private val time: VirtualTime) : AnchorMonitor {
     }
 }
 
-class FakeWatch : WatchLink {
+class FakeWatch(private val time: VirtualTime? = null) : WatchLink {
+    /** When true the fake watch acknowledges every state command like a healthy watch app. */
+    var autoAck = true
     var inbound: ((Map<String, Any?>) -> Unit)? = null
     val sent = mutableListOf<Map<String, Any>>()
     val openRequests = mutableListOf<Boolean>()
@@ -172,7 +179,21 @@ class FakeWatch : WatchLink {
         sent += payload
         openRequests += requestOpen
         callback(sendStatus)
+        val command = payload["command"].toString()
+        if (autoAck && command in WatchProtocol.RELIABLE_COMMANDS) {
+            time?.postDelayed(50) { inbound?.invoke(ack(payload)) }
+        }
     }
+
+    fun ack(payload: Map<String, Any>, status: String = "ok"): Map<String, Any?> = mapOf(
+        "type" to "ACK",
+        "protocol" to 2,
+        "command" to payload["command"],
+        "status" to status,
+        "armed" to (payload["command"] == "ARMED" || payload["command"] == "ALARM"),
+        "epoch" to payload["epoch"],
+        "seq" to payload["seq"],
+    )
 
     fun commands(): List<String> = sent.map { it["command"].toString() }
 }
@@ -254,12 +275,12 @@ class FakeTicker : HealthTicker {
 }
 
 /** Wires a complete coordinator over the virtual platform. */
-class Rig {
+class Rig(private val epochSeconds: Long = 1_000L) {
     val time = VirtualTime()
     val store = FakeStore()
     val prerequisites = FakePrerequisites()
     val monitor = FakeMonitor(time)
-    val watch = FakeWatch()
+    val watch = FakeWatch(time)
     val alarm = FakeAlarm()
     val host = FakeHost()
     val notifier = FakeNotifier()
@@ -281,6 +302,7 @@ class Rig {
         ticker = ticker,
         appVersion = "test",
         wallClock = { "2026-01-01T00:00:00Z" },
+        epochSeconds = { epochSeconds },
     )
 
     /** Simulates the process being killed and recreated with durable state intact. */

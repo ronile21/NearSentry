@@ -5,9 +5,12 @@ void main() {
   group('ProtectionEngine', () {
     test('arm, validate, disconnect, recover', () {
       final engine = ProtectionEngine();
-      expect(engine.apply(const ArmRequested(0)).current, ProtectionState.arming);
       expect(
-        engine.apply(const PrerequisitesValidated(1, anchorPresent: true)).current,
+          engine.apply(const ArmRequested(0)).current, ProtectionState.arming);
+      expect(
+        engine
+            .apply(const PrerequisitesValidated(1, anchorPresent: true))
+            .current,
         ProtectionState.protected,
       );
 
