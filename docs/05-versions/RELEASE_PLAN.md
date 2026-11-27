@@ -56,3 +56,4 @@ A version is *accepted* only after the owner records hardware evidence. Until th
 
 - [Detailed forward release plan](FORWARD_RELEASE_PLAN.md): 0.1.0.2–0.1.0.51; 48 approved versions, 0.1.0.48 and 0.1.0.50 rejected. Preserve numbering and separate prospective scope from release history.
 - Final approved target: 0.1.0.51. No future version is represented as implemented or verified by this approval. Complete baseline hardware acceptance and outstanding owner decisions before closing subsequent versions.
+- [Independent implementation specifications for every approved forward version](../02-specifications/forward/README.md), including stable requirement IDs and version-specific acceptance tests.

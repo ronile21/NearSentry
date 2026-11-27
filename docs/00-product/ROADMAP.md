@@ -25,3 +25,5 @@ The [detailed forward release plan](../05-versions/FORWARD_RELEASE_PLAN.md) is a
 | 0.1.0.47–0.1.0.51 | Privacy, family and production readiness |
 
 Explicitly rejected: 0.1.0.48 (cloud contact alerts) and 0.1.0.50 (iOS / Apple Watch). These identifiers remain gaps. Family protection (0.1.0.49) must respect consent and the local-first/no-cloud-alert boundary; external dependencies require separate approval. No unlisted capabilities are authorized.
+
+For the full development requirements of every approved version, open the [individual version specifications](../02-specifications/forward/README.md).

@@ -81,9 +81,13 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 ## Detailed version specifications
 
+**Independent engineering specifications:** [Open the full per-version specification index](../02-specifications/forward/README.md). Each approved entry below links directly to a separate, expanded implementation specification. The overview and approved scope remain unchanged; the linked specifications provide detailed requirements, contracts, tests and acceptance criteria.
+
 ### Signal intelligence and adaptive policies
 
 #### 0.1.0.2 — Bluetooth signal-based proximity
+
+**[Open full implementation specification for 0.1.0.2](../02-specifications/forward/v0.1.0.2.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.1.
 - **Objective and deliverables:** Introduce optional timestamped RSSI observations with source, age, quality and unavailable state; calibrate per supported adapter; expose filtered signal trend rather than claiming measured distance.
@@ -92,12 +96,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.3 — False-alarm reduction
 
+**[Open full implementation specification for 0.1.0.3](../02-specifications/forward/v0.1.0.3.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.2.
 - **Objective and deliverables:** Introduce bounded transient-loss hysteresis and observation confidence, with explicit reasons and tuning parameters; distinguish short dropouts from confirmed separation.
 - **Constraints and failure modes:** Build on V2 signal quality; hard cap delays using existing security policy. Do not suppress confirmed disconnect indefinitely.
 - **Verification and acceptance:** Replay intermittent radio interference, reconnect races, sustained loss and long silence. Compare false-positive rate and worst-case alarm latency against baseline on a labeled trace set; require no regression in mandatory deadline. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.4 — Abrupt versus gradual separation
+
+**[Open full implementation specification for 0.1.0.4](../02-specifications/forward/v0.1.0.4.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.3.
 - **Objective and deliverables:** Classify abrupt link loss, gradual weakening and unknown evidence using time windows, quality and trends; expose classification in diagnostics.
@@ -106,12 +114,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.5 — Adaptive sensitivity
 
+**[Open full implementation specification for 0.1.0.5](../02-specifications/forward/v0.1.0.5.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.4.
 - **Objective and deliverables:** Implement opt-in bounded sensitivity adjustment using local signal variability and recent validated context; persist versioned calibration with reset and explainability.
 - **Constraints and failure modes:** Do not learn from active alarms as normal behavior or allow unbounded adaptation. Default to conservative configured policy when context is missing.
 - **Verification and acceptance:** Test noisy/stable environments, corrupt calibration, cold start, drift and resets; compare baseline latency and false positives across environments. Accept only with reproducible bounds and user override. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.6 — Motion sensor fusion
+
+**[Open full implementation specification for 0.1.0.6](../02-specifications/forward/v0.1.0.6.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.5.
 - **Objective and deliverables:** Add capability-gated phone and watch motion observations with timestamps and quality; use low-power sampling and distinguish stationary/moving/unknown.
@@ -120,12 +132,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.7 — Real-time risk scoring
 
+**[Open full implementation specification for 0.1.0.7](../02-specifications/forward/v0.1.0.7.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.6.
 - **Objective and deliverables:** Create deterministic explainable risk score from validated link, motion, classification and profile inputs; provide reason codes, weights, bounds and unknown handling.
 - **Constraints and failure modes:** No opaque model or score may extend critical deadlines or treat unknown health as protected; version the scoring policy.
 - **Verification and acceptance:** Golden vectors for boundaries, missing data, monotonicity and conflicting inputs; replay labeled incidents. Accept with reproducible decisions and no bypass of existing alarm/authentication invariants. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.8 — Configurable protection parameters
+
+**[Open full implementation specification for 0.1.0.8](../02-specifications/forward/v0.1.0.8.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.7.
 - **Objective and deliverables:** Expose bounded grace, sensitivity and supported alarm intensity settings; validate ranges in native enforcement, persist atomically, show effective configuration.
@@ -134,6 +150,8 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.9 — Protection profiles
 
+**[Open full implementation specification for 0.1.0.9](../02-specifications/forward/v0.1.0.9.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.8.
 - **Objective and deliverables:** Define named local profiles for home, office, gym, street and travel; support custom presets and explicit active profile with safe defaults.
 - **Constraints and failure modes:** Profiles cannot weaken mandatory authentication or silently disarm. Resolve concurrent edits and preserve current alarm policy for in-flight events.
@@ -141,12 +159,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.10 — Automatic profile selection
 
+**[Open full implementation specification for 0.1.0.10](../02-specifications/forward/v0.1.0.10.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.9.
 - **Objective and deliverables:** Introduce opt-in rule evaluation for user-defined location/context triggers, precedence, debounce, cooldown and manual override; show why a profile was selected.
 - **Constraints and failure modes:** Request minimal location permissions; no continuous tracking by default or remote upload. On unavailable location use safe configured fallback; never auto-disarm.
 - **Verification and acceptance:** Test overlapping rules, stale locations, revoked permissions, geofence oscillation, reboot and offline operation. Verify supported background behavior physically; accept with explicit effective profile and no unexpected disarm. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.11 — Watch early warning
+
+**[Open full implementation specification for 0.1.0.11](../02-specifications/forward/v0.1.0.11.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.10.
 - **Objective and deliverables:** Send a rate-limited advisory warning before full disconnect where link evidence is available; show warning reason, age and expiry; clear obsolete warnings on resync.
@@ -157,12 +179,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.12 — Multi-stage alarm lifecycle
 
+**[Open full implementation specification for 0.1.0.12](../02-specifications/forward/v0.1.0.12.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.11.
 - **Objective and deliverables:** Define warning, elevated alert and full alarm transitions, per-device effects, cancellation and idempotence. Model timing in the native state machine and shared contract.
 - **Constraints and failure modes:** Existing confirmed-loss deadline and secure dismissal remain hard constraints; escalation cannot be restarted by duplicate events.
 - **Verification and acceptance:** Test every transition, simultaneous timers, sleep, duplicate messages and recovery; physical E2E verifies sound/vibration and stage consistency. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.13 — Independent alarm effects
+
+**[Open full implementation specification for 0.1.0.13](../02-specifications/forward/v0.1.0.13.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.12.
 - **Objective and deliverables:** Expose supported phone/watch sound and vibration presets, preview and effective capability. Keep phone and watch selections separate; preserve previous audio state safely.
@@ -171,12 +197,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.14 — Watch-only silent mode
 
+**[Open full implementation specification for 0.1.0.14](../02-specifications/forward/v0.1.0.14.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.13.
 - **Objective and deliverables:** Add explicit opt-in silent-phone policy with visible active mode and independent watch alert; define delivery/health fallback if watch cannot alert.
 - **Constraints and failure modes:** Owner must approve fallback semantics if they change alarm behavior. Never silently claim full protection when the only alert channel is unreachable.
 - **Verification and acceptance:** Test watch unreachable, notification denial, reconnect, mode change in ALARM and restart. Verify watch effects physically and ensure fallback/degraded behavior is explicit. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.15 — Maximum protection mode
+
+**[Open full implementation specification for 0.1.0.15](../02-specifications/forward/v0.1.0.15.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.14.
 - **Objective and deliverables:** Provide one explicit high-risk preset with short permitted grace, conservative sensitivity, visible status and supported escalation; allow authenticated exit.
@@ -185,12 +215,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.16 — Protection tamper detection
 
+**[Open full implementation specification for 0.1.0.16](../02-specifications/forward/v0.1.0.16.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.15.
 - **Objective and deliverables:** Observe supported radio, permission, service, notification and configuration changes; record event reasons and surface DEGRADED/ALARM according to approved policy.
 - **Constraints and failure modes:** Cannot prevent power-off, force-stop, factory reset or OS restrictions. Distinguish deliberate user changes from observable loss, and avoid deceptive guarantees.
 - **Verification and acceptance:** Inject Bluetooth off, permission revoke, process kill, battery restrictions and missing watch; verify recovery, visible degradation and evidence on supported Android variants. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.17 — Expanded biometric authorization
+
+**[Open full implementation specification for 0.1.0.17](../02-specifications/forward/v0.1.0.17.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.16.
 - **Objective and deliverables:** Define an action-to-authorization matrix for settings, anchor removal, disarm and dismissal; centralize challenge lifecycle, cancellation and error handling.
@@ -199,12 +233,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.18 — Optional phone lock on theft event
 
+**[Open full implementation specification for 0.1.0.18](../02-specifications/forward/v0.1.0.18.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.17.
 - **Objective and deliverables:** Investigate supported Android lock mechanisms, permissions and policy eligibility; implement opt-in capability-gated locking only if feasible, with clear enrollment and revocation.
 - **Constraints and failure modes:** No device-admin or accessibility abuse; no remote wipe or promise of unconditional lock. Require owner approval of security policy and store-policy review before enabling.
 - **Verification and acceptance:** Test denied/revoked permission, screen already locked, alarm/dismissal, reboot and unsupported devices. Accept only with real supported lock evidence or an explicit blocked feasibility outcome. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.19 — Authenticated transport
+
+**[Open full implementation specification for 0.1.0.19](../02-specifications/forward/v0.1.0.19.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.18.
 - **Objective and deliverables:** Threat-model phone/watch messages; define authenticated session/key lifecycle and version negotiation using supported APIs; bind commands to enrolled identity.
@@ -213,12 +251,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.20 — Impersonation and replay resistance
 
+**[Open full implementation specification for 0.1.0.20](../02-specifications/forward/v0.1.0.20.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.19.
 - **Objective and deliverables:** Extend V19 identity binding and existing ordering/replay admission with per-session freshness, bounded replay state, explicit trust reset and downgrade policy.
 - **Constraints and failure modes:** Distinguish V0.0.3.1 existing sequence checks from new adversarial proof. No trust-on-name or automatic trust of unknown replacement devices.
 - **Verification and acceptance:** Test copied identity, replay after reboot, duplicates, reordering, stale epoch, pairing change and state rollback; require rejected unauthorized control and recovery without bypass. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.21 — Protected security event journal
+
+**[Open full implementation specification for 0.1.0.21](../02-specifications/forward/v0.1.0.21.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.20.
 - **Objective and deliverables:** Define structured reason-coded local events, bounded retention, protected storage and user-controlled redacted export; include event IDs and chronology across devices where possible.
@@ -229,12 +271,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.22 — Garmin Fenix expansion
 
+**[Open full implementation specification for 0.1.0.22](../02-specifications/forward/v0.1.0.22.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.21.
 - **Objective and deliverables:** Inventory Fenix model capabilities and SDK targets; adapt display, input, storage, transport and alert effects; publish per-model support matrix.
 - **Constraints and failure modes:** Fenix 7X is baseline; avoid generic claims for all Fenix models. Require compatible signed builds and physical evidence per supported class.
 - **Verification and acceptance:** Compile target matrix; test screen/touch/button interactions, foreground/background messaging, alarm and reconnect on representative models; mark untested models unverified. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.23 — Garmin Epix and Enduro expansion
+
+**[Open full implementation specification for 0.1.0.23](../02-specifications/forward/v0.1.0.23.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.22.
 - **Objective and deliverables:** Qualify specific Epix and Enduro targets; adapt screen geometry, power behavior and input capabilities through shared Garmin code.
@@ -243,12 +289,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.24 — Garmin Forerunner and Venu expansion
 
+**[Open full implementation specification for 0.1.0.24](../02-specifications/forward/v0.1.0.24.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.23.
 - **Objective and deliverables:** Qualify target families and model-specific APIs, memory and interaction constraints; adapt controls, rendering and supported alarm effects.
 - **Constraints and failure modes:** Some models may lack required APIs or resources. Unsupported models remain explicitly unavailable; no simulated result as hardware evidence.
 - **Verification and acceptance:** Compile and profile eligible targets; validate representative physical devices, touch/button UX, alerts, recovery and background limitations. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.25 — Additional Garmin models
+
+**[Open full implementation specification for 0.1.0.25](../02-specifications/forward/v0.1.0.25.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.24.
 - **Objective and deliverables:** Build repeatable device qualification and capability manifest for other supported Garmin models; document eligibility, build artifacts and known gaps.
@@ -257,12 +307,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.26 — Wear OS integration
 
+**[Open full implementation specification for 0.1.0.26](../02-specifications/forward/v0.1.0.26.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.25.
 - **Objective and deliverables:** Introduce vendor-independent anchor adapter and Wear OS companion with enrollment, health, protocol, control and supported alarm effects; handle lifecycle and permissions.
 - **Constraints and failure modes:** Investigate supported transport/background APIs; keep Android native enforcement authoritative and avoid Garmin-specific assumptions.
 - **Verification and acceptance:** Test adapter contracts, permission failures, process death, version mismatch and real Android/Wear OS separation/reconnect; prove no regression in Garmin path. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.27 — Samsung Galaxy Watch qualification
+
+**[Open full implementation specification for 0.1.0.27](../02-specifications/forward/v0.1.0.27.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.26.
 - **Objective and deliverables:** Qualify supported Galaxy Watch models/OS versions using Wear OS adapter; address model-specific lifecycle, notification, battery and UX behavior.
@@ -271,12 +325,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.28 — Google Pixel Watch qualification
 
+**[Open full implementation specification for 0.1.0.28](../02-specifications/forward/v0.1.0.28.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.27.
 - **Objective and deliverables:** Qualify supported Pixel Watch models and OS combinations; adapt device-specific setup, UI and power policies through Wear OS integration.
 - **Constraints and failure modes:** Do not infer compatibility from emulator or Samsung testing; preserve common protocol and fallback policies.
 - **Verification and acceptance:** Run target builds and real Pixel Watch/Android pairing, alarms, transport interruption, reboot and battery cases; publish evidence per supported combination. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.29 — BLE tags and proximity devices
+
+**[Open full implementation specification for 0.1.0.29](../02-specifications/forward/v0.1.0.29.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.28.
 - **Objective and deliverables:** Add capability-based BLE anchor adapters for compatible tags/devices; define enrollment, identity, observation freshness, scanner lifecycle and disconnected semantics.
@@ -287,12 +345,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.30 — Multiple trusted anchors
 
+**[Open full implementation specification for 0.1.0.30](../02-specifications/forward/v0.1.0.30.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.29.
 - **Objective and deliverables:** Introduce explicit anchor registry, lifecycle and per-anchor health/identity, enrollment/removal, persistent configuration and diagnostics.
 - **Constraints and failure modes:** Do not implicitly change one-anchor alarm behavior; default policy remains explicit and safe. Authenticate sensitive membership changes.
 - **Verification and acceptance:** Test concurrent updates, duplicate identities, partial outages, removal during alarm, storage migration and restart; verify two or more real anchors and isolated failures. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.31 — Composite protection policies
+
+**[Open full implementation specification for 0.1.0.31](../02-specifications/forward/v0.1.0.31.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.30.
 - **Objective and deliverables:** Add deterministic ANY/ALL or explicitly defined threshold policies over enrolled anchors; display effective policy and degraded/unknown inputs.
@@ -301,12 +363,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.32 — Bidirectional device protection
 
+**[Open full implementation specification for 0.1.0.32](../02-specifications/forward/v0.1.0.32.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.31.
 - **Objective and deliverables:** Support explicit protection direction for lost/forgotten phone or watch; correlate incidents and prevent alarm feedback loops; show source and destination.
 - **Constraints and failure modes:** Reuse existing bidirectional functionality where present. Each direction depends on supported capabilities; loss of link may prevent remote alert commands.
 - **Verification and acceptance:** Test independent loss, simultaneous detection, duplicate incidents, asymmetric connectivity, recovery and secure dismissal; prove real bidirectional alerts where supported. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.33 — Find phone from watch
+
+**[Open full implementation specification for 0.1.0.33](../02-specifications/forward/v0.1.0.33.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.32.
 - **Objective and deliverables:** Add user-triggered authenticated/enrolled find-phone command while connected, with timeout, acknowledgement, cancellation and distinct effect from theft alarm.
@@ -315,12 +381,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.34 — Find watch from phone
 
+**[Open full implementation specification for 0.1.0.34](../02-specifications/forward/v0.1.0.34.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.33.
 - **Objective and deliverables:** Add capability-gated find-watch request with visible delivery/ACK state and cancel/timeout; use supported watch vibration/tone APIs.
 - **Constraints and failure modes:** No promise of remote ringing while disconnected or in unsupported background mode; distinguish command accepted from effect confirmed.
 - **Verification and acceptance:** Test unsupported models, stale ACK, reconnect, rate limit and active alarm priority; confirm effect physically on each supported adapter class. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.35 — Last known phone location
+
+**[Open full implementation specification for 0.1.0.35](../02-specifications/forward/v0.1.0.35.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.34.
 - **Objective and deliverables:** Capture timestamped last known phone location for an incident where permission and OS availability allow; store accuracy, age and provenance locally.
@@ -329,6 +399,8 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.36 — Local incident map
 
+**[Open full implementation specification for 0.1.0.36](../02-specifications/forward/v0.1.0.36.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.35.
 - **Objective and deliverables:** Display locally stored separation incidents with timestamps, accuracy and filters; provide accessible list/offline fallback and deletion controls.
 - **Constraints and failure modes:** Avoid sending coordinates to external map providers without explicit separate approval; investigate offline rendering and licensing. No implied live tracking.
@@ -336,12 +408,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.37 — Bag and luggage protection
 
+**[Open full implementation specification for 0.1.0.37](../02-specifications/forward/v0.1.0.37.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.36.
 - **Objective and deliverables:** Introduce user-labeled item profiles using qualified BLE anchors, distinct separation policies and explicit tag capability/health.
 - **Constraints and failure modes:** Protect only user-owned or consented assets; no covert tracking. Battery/scan constraints and inability to alert the tag must be visible.
 - **Verification and acceptance:** Test multiple items, duplicate labels, missing tag, tag battery/scan loss, travel transitions and recovery; validate representative physical tags. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.38 — Multiple protected assets
+
+**[Open full implementation specification for 0.1.0.38](../02-specifications/forward/v0.1.0.38.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.37.
 - **Objective and deliverables:** Create local asset registry with independent policy, anchor association, incident identity and health; resolve shared-anchor conflicts and resource bounds.
@@ -352,12 +428,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.39 — Unified dashboard
 
+**[Open full implementation specification for 0.1.0.39](../02-specifications/forward/v0.1.0.39.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.38.
 - **Objective and deliverables:** Design phone dashboard for protected assets, anchors, active incidents, degradation and effective policies; make last-observation freshness and unavailable states obvious.
 - **Constraints and failure modes:** UI must project native truth; never infer healthy from stale cache or simulation. Maintain accessibility and existing critical controls.
 - **Verification and acceptance:** Widget/state tests for partial data, stale status, empty lists, active alarms and lifecycle; E2E against native runtime and representative watch adapters. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.40 — Android home-screen widget
+
+**[Open full implementation specification for 0.1.0.40](../02-specifications/forward/v0.1.0.40.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.39.
 - **Objective and deliverables:** Add native-backed widget with concise status, freshness, safe navigation and explicit unavailable/degraded display; minimize update cost.
@@ -366,12 +446,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.41 — Android Quick Settings tile
 
+**[Open full implementation specification for 0.1.0.41](../02-specifications/forward/v0.1.0.41.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.40.
 - **Objective and deliverables:** Provide supported Quick Settings entry for viewing state and authorized protection controls; synchronize tile with native state and lock-screen policy.
 - **Constraints and failure modes:** No bypass of alarm dismissal or security-sensitive authentication; tile shows unknown/stale state accurately.
 - **Verification and acceptance:** Test tile lifecycle, locked device, active alarm, process death, unsupported API and rapid taps; verify actual Android tile behavior. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.42 — Watch interface refinement
+
+**[Open full implementation specification for 0.1.0.42](../02-specifications/forward/v0.1.0.42.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.41.
 - **Objective and deliverables:** Improve readable watch status, connection freshness, alarm controls, diagnostics and shortcuts across qualified display/input types; use shared semantics.
@@ -380,12 +464,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.43 — Localization
 
+**[Open full implementation specification for 0.1.0.43](../02-specifications/forward/v0.1.0.43.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.42.
 - **Objective and deliverables:** Implement English, Hebrew, Russian, Spanish, French and German resources across phone and supported watch UI; include RTL, plurals, locale formats and fallback.
 - **Constraints and failure modes:** Security prompts must retain meaning; no Arabic or additional languages are required by this approval. Document watch font/locale constraints rather than silently dropping strings.
 - **Verification and acceptance:** Test missing keys, locale switching, RTL, text overflow, pluralization and fallback; review translations and validate critical flows on phone/watch. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.44 — Local reliability analytics
+
+**[Open full implementation specification for 0.1.0.44](../02-specifications/forward/v0.1.0.44.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.43.
 - **Objective and deliverables:** Derive local counts and distributions for disconnects, alarm latency, acknowledged false alarms, degraded time and recovery; show sample size and unknown outcomes.
@@ -394,12 +482,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 #### 0.1.0.45 — Power optimization
 
+**[Open full implementation specification for 0.1.0.45](../02-specifications/forward/v0.1.0.45.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.44.
 - **Objective and deliverables:** Profile phone/watch energy and runtime costs; optimize sampling, wake locks, scheduling and transport within documented protection latency bounds.
 - **Constraints and failure modes:** No weakening of security deadlines or hiding degraded status to save battery; measure actual hardware, not only emulator.
 - **Verification and acceptance:** Compare baseline and optimized idle/armed/alarm/overnight scenarios with device and firmware documented; require no critical detection regression and report measured consumption. Apply the common acceptance contract above; record actual results in the version record.
 
 #### 0.1.0.46 — Self-diagnostics and repair guidance
+
+**[Open full implementation specification for 0.1.0.46](../02-specifications/forward/v0.1.0.46.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.45.
 - **Objective and deliverables:** Add health checks for permissions, enrollment, transport, timers, storage, notifications and power constraints; produce actionable explanations and safe repair flow.
@@ -409,6 +501,8 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 ### Privacy, family and production readiness
 
 #### 0.1.0.47 — Encrypted configuration backup
+
+**[Open full implementation specification for 0.1.0.47](../02-specifications/forward/v0.1.0.47.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.46.
 - **Objective and deliverables:** Define user-initiated local encrypted export/import for supported settings and profiles with schema version, integrity checks and restore preview.
@@ -421,6 +515,8 @@ Cloud alert sharing with trusted contacts was explicitly rejected by the owner. 
 
 #### 0.1.0.49 — Consent-based family protection
 
+**[Open full implementation specification for 0.1.0.49](../02-specifications/forward/v0.1.0.49.md)**
+
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.47.
 - **Objective and deliverables:** Define consented family membership and locally shared protection configuration/devices using a feasible peer/local mechanism; support explicit invitation, revocation and ownership boundaries.
 - **Constraints and failure modes:** V48 cloud alert sharing is rejected: no backend, remote tracking or cloud notifications by implication. If local transport cannot satisfy a requirement, document blocked scope and seek owner decision; never covertly monitor people.
@@ -431,6 +527,8 @@ Cloud alert sharing with trusted contacts was explicitly rejected by the owner. 
 iOS / Apple Watch feasibility and implementation was explicitly rejected by the owner. No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap.
 
 #### 0.1.0.51 — Production readiness and distribution
+
+**[Open full implementation specification for 0.1.0.51](../02-specifications/forward/v0.1.0.51.md)**
 
 - **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.49.
 - **Objective and deliverables:** Consolidate release acceptance: threat model, security review, dependency/licensing review, migration, reproducible builds, crash/recovery, soak, performance and accessibility; prepare Android and supported watch store artifacts and listings.
