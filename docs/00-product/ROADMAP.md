@@ -11,8 +11,17 @@ The numbered release plan, including what is implemented, verified and pending, 
 4. **0.0.3.x** — Garmin companion integration and communication.
 5. **0.1.x** — fully validated Closed Alpha: real-device soak, false-positive tuning, crash/reboot/radio-failure scenarios, compatibility matrix.
 
-## Later (not scheduled; not part of any version above)
+## Owner-approved forward roadmap (2026-11-27)
 
-- Multiple anchors.
-- Additional wearable vendors.
-- Optional cloud/family features, only after the local protection engine is proven and a product/security decision is recorded.
+The [detailed forward release plan](../05-versions/FORWARD_RELEASE_PLAN.md) is authoritative for the next 48 approved versions through 0.1.0.51. It supersedes the previous unscheduled "Later" list for the approved items only. The Closed Alpha baseline remains subject to hardware acceptance.
+
+| Range | Focus |
+|---|---|
+| 0.1.0.2–0.1.0.11 | Signal intelligence and adaptive policies |
+| 0.1.0.12–0.1.0.21 | Alarm lifecycle and security |
+| 0.1.0.22–0.1.0.29 | Wearable and BLE compatibility |
+| 0.1.0.30–0.1.0.38 | Multi-anchor and asset protection |
+| 0.1.0.39–0.1.0.46 | UX, localization and operational reliability |
+| 0.1.0.47–0.1.0.51 | Privacy, family and production readiness |
+
+Explicitly rejected: 0.1.0.48 (cloud contact alerts) and 0.1.0.50 (iOS / Apple Watch). These identifiers remain gaps. Family protection (0.1.0.49) must respect consent and the local-first/no-cloud-alert boundary; external dependencies require separate approval. No unlisted capabilities are authorized.

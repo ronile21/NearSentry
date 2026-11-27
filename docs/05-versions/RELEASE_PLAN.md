@@ -27,7 +27,7 @@ Numbering is `MAJOR.MINOR.PATCH.BUILD`. Scope per version, mapped to the work th
 | **0.0.3.1** | Garmin companion integration | Protocol v2 (ordering, ACK, retry, resync, replay protection), watch admission logic, protocol spec | Engineering complete; Monkey C compile + hardware pending |
 | **0.1.0.1** | Closed Alpha release candidate | CI, coverage gates, version-consistency gate, hardware validation kit and compatibility matrix | Engineering-complete RC; **owner acceptance and hardware evidence pending** |
 
-"Later" items (additional wearable vendors, multiple anchors, cloud/family features) remain in `docs/00-product/ROADMAP.md` under *Later* and are out of scope for every version above.
+Additional wearable vendors, multiple anchors and other forward capabilities remain out of scope for the six baseline versions above. On 2026-11-27 the owner approved 48 further versions, with explicit exclusions; see [Forward Release Plan](FORWARD_RELEASE_PLAN.md) for the authoritative detailed scope and gates.
 
 ### Why the engineering commits are not one branch per version
 
@@ -51,3 +51,8 @@ A version is *accepted* only after the owner records hardware evidence. Until th
 | D-1 | Behaviour when monitoring degrades during GRACE (R-01) | Escalate to ALARM when degradation happens with the anchor already absent (fail-secure) | Current behaviour: DEGRADED + loud notification |
 | D-2 | Whether anchor recovery after a real alarm should clear the alarm without authentication (F-04) | Keep, but add an opt-in "require authentication to clear alarm" setting | Current behaviour preserved |
 | D-3 | Reboot policy (FR-012) | Revalidating auto-resume (implemented) | Implemented as ADR-0015 |
+
+## Owner-approved forward roadmap (2026-11-27)
+
+- [Detailed forward release plan](FORWARD_RELEASE_PLAN.md): 0.1.0.2–0.1.0.51; 48 approved versions, 0.1.0.48 and 0.1.0.50 rejected. Preserve numbering and separate prospective scope from release history.
+- Final approved target: 0.1.0.51. No future version is represented as implemented or verified by this approval. Complete baseline hardware acceptance and outstanding owner decisions before closing subsequent versions.
