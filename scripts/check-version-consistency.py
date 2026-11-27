@@ -46,6 +46,18 @@ for adr in (root / "docs" / "03-decisions").glob("ADR-*.md"):
     if not re.search(r"^- Status:", adr.read_text(), re.M):
         errors.append(f"{adr.name}: missing Status")
 
+# Owner-approved forward plan: identifiers 0.1.0.2..0.1.0.51 exist exactly once, 48 and 50 are rejected.
+plan = (root / "docs" / "05-versions" / "FORWARD_RELEASE_PLAN.md")
+if plan.exists():
+    rows = re.findall(r"^\| (0\.1\.0\.(\d+)) \| .*? \| (.*?) \|$", plan.read_text(), re.M)
+    numbers = [int(n) for _, n, _ in rows]
+    if numbers != list(range(2, 52)):
+        errors.append("FORWARD_RELEASE_PLAN.md index must list 0.1.0.2..0.1.0.51 in order exactly once")
+    for _, n, status in rows:
+        rejected = "REJECTED" in status
+        if (int(n) in (48, 50)) != rejected:
+            errors.append(f"FORWARD_RELEASE_PLAN.md: 0.1.0.{n} status '{status}' contradicts the owner decision")
+
 if errors:
     print("Version/metadata consistency FAILED:")
     for e in errors:
