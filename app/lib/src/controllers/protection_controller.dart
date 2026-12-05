@@ -90,18 +90,45 @@ class ProtectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveSettings(AppSettings next) =>
-      _guard('Saving settings', () async {
-        await _bridge.updateSettings(next);
-        settings = next;
-        await refresh();
-      });
+  /// Returns true when the settings were saved (false: cancelled authentication or refused).
+  Future<bool> saveSettings(AppSettings next) async {
+    var saved = false;
+    await _guard('Saving settings', () async {
+      saved = await _bridge.updateSettings(next);
+      if (saved) settings = next;
+      settings = await _bridge.getSettings();
+      await refresh();
+    });
+    return saved;
+  }
 
   Future<void> enrollAnchor(String id) =>
       _guard('Enrolling the trusted device', () async {
         await _bridge.enrollAnchor(id);
         await refresh();
       });
+
+  /// Runs a generic native control call with the standard error surfacing.
+  Future<bool> control(String label, String method,
+      [Map<String, Object?> args = const <String, Object?>{}]) async {
+    var applied = false;
+    await _guard(label, () async {
+      applied = await _bridge.control(method, args);
+      settings = await _bridge.getSettings();
+      await refresh();
+    });
+    return applied;
+  }
+
+  /// Read-only native query (lists, reports). Errors are surfaced like actions.
+  Future<Object?> query(String label, String method,
+      [Map<String, Object?> args = const <String, Object?>{}]) async {
+    Object? value;
+    await _guard(label, () async {
+      value = await _bridge.query(method, args);
+    });
+    return value;
+  }
 
   Future<void> pingWatch() => _guard('Ping watch', () async {
         await _bridge.pingWatch();
@@ -127,6 +154,7 @@ class ProtectionController extends ChangeNotifier {
       });
 
   Future<void> disarm() => _guard('Disarming', () async {
+        // Fingerprint/PIN is required by the native runtime; a cancelled prompt changes nothing.
         await _bridge.disarm();
         await refresh();
       });

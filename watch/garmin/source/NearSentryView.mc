@@ -125,6 +125,13 @@ class NearSentryView extends WatchUi.View {
             Graphics.TEXT_JUSTIFY_CENTER
         );
 
+        var warning = NearSentryState.warningReason();
+        if (warning != null && !_alarm) {
+            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, 112, Graphics.FONT_XTINY,
+                "WARNING: " + warning, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 128, Graphics.FONT_XTINY,
             "Last: " + _lastCommand, Graphics.TEXT_JUSTIFY_CENTER);

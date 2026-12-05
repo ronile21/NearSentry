@@ -47,8 +47,21 @@ class SentryBridge {
         .toList(growable: false);
   }
 
-  Future<void> enrollAnchor(String id) =>
-      _methods.invokeMethod<void>('enrollAnchor', <String, Object>{'id': id});
+  /// Generic control call (everything added after 0.1.0.1). Returns false when the owner cancelled
+  /// the fingerprint/PIN prompt that the native side required; throws [PlatformException] when the
+  /// native side refused (validation, authentication failure, unavailable capability).
+  Future<bool> control(String method,
+      [Map<String, Object?> args = const <String, Object?>{}]) async {
+    final result = await _methods.invokeMethod<Object?>(method, args);
+    return result != false;
+  }
+
+  Future<Object?> query(String method,
+          [Map<String, Object?> args = const <String, Object?>{}]) =>
+      _methods.invokeMethod<Object?>(method, args);
+
+  Future<bool> enrollAnchor(String id) =>
+      control('enrollAnchor', <String, Object?>{'id': id});
 
   Future<void> pingWatch() => _methods.invokeMethod<void>('pingWatch');
 
@@ -59,7 +72,9 @@ class SentryBridge {
       _methods.invokeMethod<void>('stopWatchAlarm');
 
   Future<void> arm() => _methods.invokeMethod<void>('arm');
-  Future<void> disarm() => _methods.invokeMethod<void>('disarm');
+
+  /// Switching protection off needs fingerprint/PIN; false means the owner cancelled.
+  Future<bool> disarm() => control('disarm');
 
   Future<bool> requestAuthenticatedDismissal() async {
     return await _methods.invokeMethod<bool>('requestAuthenticatedDismissal') ??
@@ -78,8 +93,9 @@ class SentryBridge {
 
   Future<void> endFlightMode() => _methods.invokeMethod<void>('endFlightMode');
 
-  Future<void> updateSettings(AppSettings settings) =>
-      _methods.invokeMethod<void>('updateSettings', settings.toMap());
+  /// Weakening changes need fingerprint/PIN; false means the owner cancelled and nothing changed.
+  Future<bool> updateSettings(AppSettings settings) =>
+      control('updateSettings', settings.toMap());
 
   Future<void> requestPrerequisiteAction(String id) =>
       _methods.invokeMethod<void>(

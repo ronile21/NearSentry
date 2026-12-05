@@ -55,7 +55,11 @@ class SentrySnapshot {
     this.flightStartedEpochSeconds,
     this.airplaneMode = false,
     this.alarmClearPolicy = AlarmClearPolicy.requireAuth,
+    this.raw = const <Object?, Object?>{},
   });
+
+  /// Everything the native runtime published (features added after 0.1.0.1 read typed views of it).
+  final Map<Object?, Object?> raw;
 
   final ProtectionState state;
   final bool serviceHealthy;
@@ -140,7 +144,21 @@ class SentrySnapshot {
       alarmClearPolicy: AlarmClearPolicy.normalize(
         map['alarmClearPolicy']?.toString(),
       ),
+      raw: map,
     );
+  }
+
+  /// Nested map published by the native runtime, or empty.
+  Map<Object?, Object?> section(String key) {
+    final value = raw[key];
+    return value is Map ? value : const <Object?, Object?>{};
+  }
+
+  List<Map<Object?, Object?>> list(String key) {
+    final value = raw[key];
+    return value is List
+        ? value.whereType<Map>().cast<Map<Object?, Object?>>().toList()
+        : const <Map<Object?, Object?>>[];
   }
 }
 
@@ -221,6 +239,11 @@ class AppSettings {
     required this.telemetryRetention,
     required this.simulationMode,
     this.alarmClearPolicy = AlarmClearPolicy.requireAuth,
+    this.sensitivity = 'normal',
+    this.falseAlarmReduction = false,
+    this.extensionMaxMs = 3000,
+    this.adaptiveSensitivity = false,
+    this.alarmVolumePercent = 100,
   });
 
   final bool onboardingComplete;
@@ -231,6 +254,13 @@ class AppSettings {
   final bool simulationMode;
   final String alarmClearPolicy;
 
+  /// low | normal | high (0.1.0.8).
+  final String sensitivity;
+  final bool falseAlarmReduction;
+  final int extensionMaxMs;
+  final bool adaptiveSensitivity;
+  final int alarmVolumePercent;
+
   AppSettings copyWith({
     bool? onboardingComplete,
     int? graceSeconds,
@@ -239,6 +269,11 @@ class AppSettings {
     int? telemetryRetention,
     bool? simulationMode,
     String? alarmClearPolicy,
+    String? sensitivity,
+    bool? falseAlarmReduction,
+    int? extensionMaxMs,
+    bool? adaptiveSensitivity,
+    int? alarmVolumePercent,
   }) =>
       AppSettings(
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
@@ -248,6 +283,11 @@ class AppSettings {
         telemetryRetention: telemetryRetention ?? this.telemetryRetention,
         simulationMode: simulationMode ?? this.simulationMode,
         alarmClearPolicy: alarmClearPolicy ?? this.alarmClearPolicy,
+        sensitivity: sensitivity ?? this.sensitivity,
+        falseAlarmReduction: falseAlarmReduction ?? this.falseAlarmReduction,
+        extensionMaxMs: extensionMaxMs ?? this.extensionMaxMs,
+        adaptiveSensitivity: adaptiveSensitivity ?? this.adaptiveSensitivity,
+        alarmVolumePercent: alarmVolumePercent ?? this.alarmVolumePercent,
       );
 
   factory AppSettings.defaults() => const AppSettings(
@@ -269,6 +309,11 @@ class AppSettings {
       simulationMode: map['simulationMode'] == true,
       alarmClearPolicy:
           AlarmClearPolicy.normalize(map['alarmClearPolicy']?.toString()),
+      sensitivity: map['sensitivity']?.toString() ?? 'normal',
+      falseAlarmReduction: map['falseAlarmReduction'] == true,
+      extensionMaxMs: (map['extensionMaxMs'] as num?)?.toInt() ?? 3000,
+      adaptiveSensitivity: map['adaptiveSensitivity'] == true,
+      alarmVolumePercent: (map['alarmVolumePercent'] as num?)?.toInt() ?? 100,
     );
   }
 
@@ -280,5 +325,10 @@ class AppSettings {
         'telemetryRetention': telemetryRetention,
         'simulationMode': simulationMode,
         'alarmClearPolicy': alarmClearPolicy,
+        'sensitivity': sensitivity,
+        'falseAlarmReduction': falseAlarmReduction,
+        'extensionMaxMs': extensionMaxMs,
+        'adaptiveSensitivity': adaptiveSensitivity,
+        'alarmVolumePercent': alarmVolumePercent,
       };
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nearsentry_domain/nearsentry_domain.dart';
 
 import '../controllers/protection_controller.dart';
+import '../l10n/tr.dart';
 import '../widgets/protection_status_card.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -86,6 +87,8 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _PolicyCard(controller: controller),
         const SizedBox(height: 20),
         if (snapshot.state == ProtectionState.protected) ...[
           OutlinedButton.icon(
@@ -137,7 +140,7 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _StatusRow extends StatelessWidget {
-  const _StatusRow({required this.label, required this.value});
+  const _StatusRow({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
@@ -152,4 +155,58 @@ class _StatusRow extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Effective protection policy and live evidence (0.1.0.39 builds on this card).
+class _PolicyCard extends StatelessWidget {
+  const _PolicyCard({required this.controller});
+
+  final ProtectionController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = controller.snapshot;
+    final effective = snapshot.section('effectiveConfig');
+    if (effective.isEmpty) return const SizedBox.shrink();
+    final risk = snapshot.section('risk');
+    final signal = snapshot.section('signal');
+    final warning = snapshot.section('earlyWarning');
+    return Card(
+      key: const Key('policyCard'),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          children: [
+            _StatusRow(
+              label: tr(context, 'Profile'),
+              value:
+                  '${effective['profileName'] ?? tr(context, 'my settings')}',
+            ),
+            _StatusRow(
+              label: tr(context, 'Grace'),
+              value:
+                  '${effective['graceSeconds']} s · ${effective['sensitivity']}',
+            ),
+            _StatusRow(
+              label: tr(context, 'Signal evidence'),
+              value: signal['capability'] == 'available'
+                  ? '${signal['quality']} / ${signal['trend']}'
+                  : tr(context, 'not available (link state only)'),
+            ),
+            if ((risk['contributions'] as List?)?.isNotEmpty ?? false)
+              _StatusRow(
+                label: tr(context, 'Last risk'),
+                value: '${risk['level']} (${risk['score']})',
+              ),
+            if (warning.isNotEmpty)
+              _StatusRow(
+                key: const Key('earlyWarningRow'),
+                label: tr(context, 'Early warning'),
+                value: '${warning['reason']}',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

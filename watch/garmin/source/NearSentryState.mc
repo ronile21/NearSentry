@@ -13,6 +13,8 @@ module NearSentryState {
     const KEY_GRACE_MS = "graceMs";
     const KEY_AUTO_CLEAR = "autoClear";
     const KEY_FLIGHT_UNTIL = "flightUntil";
+    const KEY_WARN_UNTIL = "warnUntil";
+    const KEY_WARN_REASON = "warnReason";
 
     function isArmed() { return Storage.getValue(KEY_ARMED) == true; }
     function setArmed(value) { Storage.setValue(KEY_ARMED, value == true); }
@@ -62,6 +64,32 @@ module NearSentryState {
     }
 
     function clearFlight() { Storage.setValue(KEY_FLIGHT_UNTIL, 0); }
+
+    // 0.1.0.11 advisory early warning: expires by itself and is cleared by any state command.
+    function setWarningFor(durationMs, reason) {
+        var seconds = 0;
+        if (durationMs != null && durationMs instanceof Lang.Number) {
+            seconds = durationMs / 1000;
+        }
+        if (seconds > 0 && seconds <= 60) {
+            Storage.setValue(KEY_WARN_UNTIL, Time.now().value() + seconds);
+            Storage.setValue(KEY_WARN_REASON, reason);
+        }
+    }
+
+    function clearWarning() { Storage.setValue(KEY_WARN_UNTIL, 0); }
+
+    function warningReason() {
+        var until = Storage.getValue(KEY_WARN_UNTIL);
+        if (until == null || !(until instanceof Lang.Number)) { return null; }
+        if (Time.now().value() >= until) { return null; }
+        return Storage.getValue(KEY_WARN_REASON);
+    }
+
+    function warnMsFrom(data) {
+        if (!(data instanceof Lang.Dictionary)) { return null; }
+        return data["warnMs"];
+    }
 
     function flightMsFrom(data) {
         if (!(data instanceof Lang.Dictionary)) { return null; }

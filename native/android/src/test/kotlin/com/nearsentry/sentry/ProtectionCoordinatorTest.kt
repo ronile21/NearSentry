@@ -143,7 +143,13 @@ class ProtectionCoordinatorTest {
         assertEquals("require_auth", rig.coordinator.settings()["alarmClearPolicy"])
         rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "auto_clear"))
         assertEquals("auto_clear", rig.coordinator.settings()["alarmClearPolicy"])
-        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "something-unknown"))
+        // 0.1.0.8: unknown values are rejected by the native validator; the last valid value stays.
+        assertTrue(
+            runCatching { rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "something-unknown")) }
+                .exceptionOrNull() is ConfigRejectedException,
+        )
+        assertEquals("auto_clear", rig.coordinator.settings()["alarmClearPolicy"])
+        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "require_auth"))
         assertEquals("require_auth", rig.coordinator.settings()["alarmClearPolicy"])
         assertEquals(false, rig.coordinator.snapshot().let { rig.watch.sent.lastOrNull()?.get("autoClear") } ?: false)
     }

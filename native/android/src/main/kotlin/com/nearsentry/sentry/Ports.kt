@@ -112,4 +112,11 @@ interface SentryStore {
     fun runtimeGeneration(): Int
     fun appendTelemetry(record: TelemetryRecord)
     fun telemetry(): List<Map<String, Any?>>
+
+    /**
+     * Small durable key/value documents owned by feature modules (profiles, calibration, rules,
+     * incidents, ...). Writes are synchronous. A null return means "never written".
+     */
+    fun blob(key: String): String?
+    fun saveBlob(key: String, value: String)
 }

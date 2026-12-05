@@ -32,8 +32,12 @@ class ProtectionCoordinator(
     private val appVersion: String,
     private val wallClock: () -> String = { Instant.now().toString() },
     private val epochSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+    motion: MotionSource = NoMotionSource,
+    private val location: LocationSource = NoLocationSource,
+    private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 ) {
     private val engine = NativeProtectionEngine()
+    private val intelligence = ProtectionIntelligence(store, epochSeconds, motion)
     private val graceTimer = DeadlineTimer(clock, scheduler)
     private val armingTimer = DeadlineTimer(clock, scheduler)
     private val challengeTimer = DeadlineTimer(clock, scheduler)
@@ -80,7 +84,7 @@ class ProtectionCoordinator(
                 publishSnapshot()
             }
         }
-        engine.setGraceMs(store.settings().graceSeconds * 1000L)
+        engine.setGraceMs(intelligence.baseGraceMs())
         engine.autoClearAlarm = store.settings().alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
         engine.restoreAsDegradedIfArmed(store.armedIntended())
         if (store.armedIntended() && store.flightStartedEpochSeconds() > 0L) {
@@ -110,10 +114,24 @@ class ProtectionCoordinator(
             "telemetryRetention" to value.telemetryRetention,
             "simulationMode" to value.simulationMode,
             "alarmClearPolicy" to value.alarmClearPolicy,
+            "sensitivity" to value.sensitivity.name.lowercase(),
+            "falseAlarmReduction" to value.falseAlarmReduction,
+            "extensionMaxMs" to value.extensionMaxMs,
+            "adaptiveSensitivity" to value.adaptiveSensitivity,
+            "alarmVolumePercent" to value.alarmVolumePercent,
+            "configRevision" to value.configRevision,
         )
     }
 
     fun telemetry(): List<Map<String, Any?>> = store.telemetry()
+
+    fun enrolledAnchorId(): String? = store.anchorId()
+
+    fun activeProfile(): ProtectionProfile? = intelligence.book.active()
+
+    fun profile(id: String?): ProtectionProfile? = intelligence.book.find(id)
+
+    fun autoProfilesEnabled(): Boolean = intelligence.rules.enabled
 
     fun state(): NativeProtectionState = engine.state
 
@@ -145,7 +163,7 @@ class ProtectionCoordinator(
             "airplaneMode" to prerequisites.airplaneModeOn(),
             "alarmClearPolicy" to store.settings().alarmClearPolicy,
             "prerequisites" to prerequisites.snapshot(),
-        )
+        ) + intelligence.snapshot(clock.elapsedMs())
     }
 
     fun publishSnapshot() {
@@ -169,7 +187,9 @@ class ProtectionCoordinator(
 
     // --------------------------------------------------------------- settings
 
-    fun updateSettings(values: Map<String, Any?>) {
+    /** Validates [values] and returns the settings that WOULD result; nothing is persisted. */
+    fun previewSettings(values: Map<String, Any?>): SentrySettings {
+        ConfigValidator.requireValid(values)
         val current = store.settings()
         val updated = SentrySettings(
             onboardingComplete =
@@ -187,19 +207,181 @@ class ProtectionCoordinator(
             alarmClearPolicy = AlarmClearPolicy.normalize(
                 values["alarmClearPolicy"] as? String ?: current.alarmClearPolicy,
             ),
+            sensitivity = (values["sensitivity"] as? String)?.let { Sensitivity.parse(it) }
+                ?: current.sensitivity,
+            falseAlarmReduction =
+                values["falseAlarmReduction"] as? Boolean ?: current.falseAlarmReduction,
+            extensionMaxMs =
+                (values["extensionMaxMs"] as? Number)?.toInt() ?: current.extensionMaxMs,
+            adaptiveSensitivity =
+                values["adaptiveSensitivity"] as? Boolean ?: current.adaptiveSensitivity,
+            alarmVolumePercent =
+                (values["alarmVolumePercent"] as? Number)?.toInt() ?: current.alarmVolumePercent,
+            configRevision = current.configRevision + 1,
         )
+        // Combination rules need the final values (for example HIGH + extension).
+        if (updated.sensitivity == Sensitivity.HIGH && updated.falseAlarmReduction) {
+            throw ConfigRejectedException(
+                listOf(ConfigError("falseAlarmReduction", "conflict", "cannot be combined with high sensitivity")),
+            )
+        }
+        return updated
+    }
+
+    /** True when applying [values] would make protection easier to defeat (needs authentication). */
+    fun settingsWouldWeaken(values: Map<String, Any?>): Boolean =
+        ConfigValidator.weakens(store.settings(), previewSettings(values))
+
+    fun updateSettings(values: Map<String, Any?>) {
+        val current = store.settings()
+        val updated = previewSettings(values)
         store.saveSettings(updated)
         engine.autoClearAlarm = updated.alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
-        // Never mutate the timing of a grace period that is already running.
-        if (engine.state != NativeProtectionState.GRACE) {
-            engine.setGraceMs(store.settings().graceSeconds * 1000L)
-        }
+        // Never mutate the timing of a grace period that is already running (nor an alarm).
+        applyEffectiveGrace()
         if (engine.state == NativeProtectionState.PROTECTED && !updated.simulationMode) {
             sendWatchCommand("ARMED", requestOpen = false, reason = "settings_updated")
         }
         if (current.simulationMode != updated.simulationMode && store.armedIntended()) {
             degrade("monitor_mode_changed_rearm_required", "settings")
         }
+        publishSnapshot()
+    }
+
+    private fun applyEffectiveGrace() {
+        if (engine.state != NativeProtectionState.GRACE && engine.state != NativeProtectionState.ALARM) {
+            engine.setGraceMs(intelligence.baseGraceMs())
+        }
+    }
+
+    // --------------------------------------------------------------- profiles
+
+    private fun incidentRunning() =
+        engine.state == NativeProtectionState.GRACE ||
+            engine.state == NativeProtectionState.ALARM ||
+            engine.state == NativeProtectionState.CHALLENGE
+
+    /**
+     * Selects a profile (null = plain settings). While an incident is running the change is queued
+     * and applied when it ends. Leaving a locked (maximum) profile requires [authenticated].
+     */
+    fun selectProfile(id: String?, authenticated: Boolean = false, automatic: Boolean = false) {
+        if (!automatic && intelligence.rules.enabled) {
+            // A manual choice suspends automatic selection for a while (0.1.0.10).
+            intelligence.manualOverrideUntilMs = clock.elapsedMs() + MANUAL_OVERRIDE_MS
+        }
+        val active = intelligence.book.active()
+        if (active?.locked == true && id != active.id && !authenticated) {
+            throw IllegalStateException("Authenticate to leave ${active.name}")
+        }
+        // Validates the id (throws ProfileException for unknown ids).
+        val next = intelligence.book.select(id)
+        if (incidentRunning()) {
+            intelligence.defer(id)
+            recordNote("profile_change_deferred", "incident_running:${id ?: "none"}", "user")
+        } else {
+            intelligence.commitBook(next)
+            applyEffectiveGrace()
+            recordNote("profile_selected", id ?: "none", if (automatic) "auto_profile_rule" else "user")
+            if (engine.state == NativeProtectionState.PROTECTED && !store.settings().simulationMode) {
+                sendWatchCommand("ARMED", requestOpen = false, reason = "profile_selected")
+            }
+        }
+        publishSnapshot()
+    }
+
+    fun saveProfile(
+        id: String?,
+        name: String,
+        graceSeconds: Int,
+        sensitivity: String,
+        falseAlarmReduction: Boolean,
+        extensionMaxMs: Int,
+    ) {
+        val sens = Sensitivity.parse(sensitivity)
+        val book = intelligence.book
+        val next = if (id == null) {
+            book.create(name, graceSeconds, sens, falseAlarmReduction, extensionMaxMs)
+        } else {
+            book.update(id, name, graceSeconds, sens, falseAlarmReduction, extensionMaxMs)
+        }
+        // Editing the ACTIVE profile mid-incident must not change the running incident.
+        intelligence.commitBook(next)
+        if (!incidentRunning()) applyEffectiveGrace()
+        publishSnapshot()
+    }
+
+    fun deleteProfile(id: String) {
+        val active = intelligence.book.active()
+        if (active?.id == id && active.locked) throw IllegalStateException("Authenticate to leave ${active.name}")
+        intelligence.commitBook(intelligence.book.delete(id))
+        if (!incidentRunning()) applyEffectiveGrace()
+        publishSnapshot()
+    }
+
+    // ---------------------------------------------------- automatic profiles
+
+    fun saveRule(values: Map<String, Any?>) {
+        val rule = ProfileRule(
+            id = values["id"] as? String ?: java.util.UUID.randomUUID().toString(),
+            profileId = values["profileId"] as? String ?: "",
+            kind = runCatching { RuleKind.valueOf((values["kind"] as? String ?: "").uppercase()) }
+                .getOrElse { throw RuleException("kind", "Unknown rule kind") },
+            latitude = (values["latitude"] as? Number)?.toDouble() ?: 0.0,
+            longitude = (values["longitude"] as? Number)?.toDouble() ?: 0.0,
+            radiusM = (values["radiusM"] as? Number)?.toInt() ?: 0,
+            startMinute = (values["startMinute"] as? Number)?.toInt() ?: 0,
+            endMinute = (values["endMinute"] as? Number)?.toInt() ?: 0,
+            daysMask = (values["daysMask"] as? Number)?.toInt() ?: 0x7F,
+            priority = (values["priority"] as? Number)?.toInt() ?: 0,
+        )
+        intelligence.commitRules(intelligence.rules.upsert(rule, intelligence.book))
+        publishSnapshot()
+    }
+
+    fun deleteRule(id: String) {
+        intelligence.commitRules(intelligence.rules.remove(id))
+        publishSnapshot()
+    }
+
+    fun configureAutoProfiles(enabled: Boolean, fallbackProfileId: String?) {
+        if (fallbackProfileId != null && intelligence.book.find(fallbackProfileId) == null) {
+            throw RuleException("profile", "Unknown fallback profile")
+        }
+        intelligence.commitRules(intelligence.rules.copy(enabled = enabled, fallbackProfileId = fallbackProfileId))
+        publishSnapshot()
+    }
+
+    fun resumeAutomaticProfiles() {
+        intelligence.manualOverrideUntilMs = 0
+        publishSnapshot()
+    }
+
+    private fun evaluateAutoProfile() {
+        val rules = intelligence.rules
+        if (!rules.enabled || incidentRunning()) return
+        val nowEpochMs = epochSeconds() * 1000
+        val local = java.time.Instant.ofEpochMilli(nowEpochMs).atZone(zone)
+        val active = intelligence.book.active()
+        val selection = intelligence.evaluator.evaluate(
+            nowMs = clock.elapsedMs(),
+            nowEpochMs = nowEpochMs,
+            fix = location.lastFix(),
+            localMinuteOfDay = local.hour * 60 + local.minute,
+            dayOfWeek = local.dayOfWeek.value - 1,
+            book = rules,
+            currentProfileId = active?.id,
+            currentLocked = active?.locked == true,
+            manualOverrideActive = clock.elapsedMs() < intelligence.manualOverrideUntilMs,
+        )
+        if (selection.change) {
+            recordNote("auto_profile_rule", "${selection.reason}->${selection.target ?: "none"}", "profile_rules")
+            runCatching { selectProfile(selection.target, automatic = true) }
+        }
+    }
+
+    fun resetAdaptiveCalibration() {
+        intelligence.resetCalibration()
         publishSnapshot()
     }
 
@@ -322,6 +504,7 @@ class ProtectionCoordinator(
         armingTimer.cancel()
         challengeTimer.cancel()
         challengeDeadlineMs = null
+        intelligence.stopMotion()
         notifier.clearChallenge()
         stopCountdown()
         ticker.stop()
@@ -375,6 +558,7 @@ class ProtectionCoordinator(
         }
         ensureHealthTicker()
         lastObservationAtMs = clock.elapsedMs()
+        intelligence.startMotion()
 
         val id = store.anchorId()
         if (store.settings().simulationMode) {
@@ -515,7 +699,10 @@ class ProtectionCoordinator(
             NativeProtectionState.ARMING,
             NativeProtectionState.PROTECTED,
             NativeProtectionState.GRACE,
-            -> verifyHealth()
+            -> {
+                verifyHealth()
+                evaluateAutoProfile()
+            }
         }
     }
 
@@ -639,6 +826,7 @@ class ProtectionCoordinator(
     private fun handleObservation(observation: AnchorObservation) {
         lastAnchorStatus = observation.status.name.lowercase()
         lastObservationAtMs = clock.elapsedMs()
+        intelligence.onObservation(observation, lastObservationAtMs)
 
         when (observation.status) {
             AnchorStatus.PRESENT -> {
@@ -663,10 +851,24 @@ class ProtectionCoordinator(
                     observation,
                 )
                 noteAlarmPersistsIfAnchorReturned(observation.source)
+                maybeSendEarlyWarning()
             }
 
             AnchorStatus.ABSENT -> {
                 alarmReturnNoted = false
+                if (engine.state == NativeProtectionState.PROTECTED) {
+                    // The advisory layer picks the grace for THIS separation (bounded, ADR-0017).
+                    val decision = intelligence.onLoss(clock.elapsedMs())
+                    engine.setGraceMs(decision.graceMs)
+                    recordNote(
+                        "grace_decision",
+                        "graceMs=${decision.graceMs};base=${decision.baseMs};ext=${decision.extensionMs};" +
+                            "short=${decision.shortenedByMs};risk=${intelligence.lastRisk.level.name.lowercase()}" +
+                            "(${intelligence.lastRisk.score});loss=${intelligence.lastAssessment.lossClass.name.lowercase()};" +
+                            "reasons=${decision.reasons.joinToString(",")}",
+                        "protection_intelligence",
+                    )
+                }
                 transition(
                     NativeEngineEvent(
                         NativeEventType.ANCHOR_ABSENT,
@@ -681,6 +883,20 @@ class ProtectionCoordinator(
             AnchorStatus.UNKNOWN ->
                 degrade(observation.diagnosticReason, observation.source, observation)
         }
+    }
+
+    private fun maybeSendEarlyWarning() {
+        val now = clock.elapsedMs()
+        val warning = intelligence.earlyWarning.evaluate(
+            nowMs = now,
+            protectedNow = engine.state == NativeProtectionState.PROTECTED,
+            signal = intelligence.signal.state(now),
+            recentLosses = intelligence.link.recentLosses(now),
+        ) ?: return
+        intelligence.activeWarning = warning
+        recordNote("early_warning", warning.reason, "early_warning_policy")
+        // Advisory and best effort: never awaited, never blocks the separation deadline.
+        sendWatchCommand("WARN", requestOpen = false, reason = warning.reason)
     }
 
     private fun degrade(reason: String, source: String, observation: AnchorObservation? = null) {
@@ -848,6 +1064,25 @@ class ProtectionCoordinator(
         }
         if (store.armedIntended() && result.current != NativeProtectionState.DISARMED) {
             notifier.showStatus(result.current, lastMessage)
+        }
+
+        if (result.previous == NativeProtectionState.GRACE &&
+            result.current == NativeProtectionState.PROTECTED
+        ) {
+            intelligence.onRecoveredDuringGrace(clock.elapsedMs())
+        }
+        if (entered) intelligence.activeWarning = null
+        if (result.current == NativeProtectionState.ALARM && entered) intelligence.onAlarm()
+        if (result.current == NativeProtectionState.PROTECTED ||
+            result.previous == NativeProtectionState.GRACE
+        ) {
+            applyEffectiveGrace()
+        }
+        if (intelligence.hasPending() && !incidentRunning()) {
+            if (intelligence.applyPending()) {
+                applyEffectiveGrace()
+                recordNote("profile_selected", intelligence.book.activeId ?: "none", "deferred_selection")
+            }
         }
 
         if (entered) notifyWatchOfTransition(result)
@@ -1082,12 +1317,13 @@ class ProtectionCoordinator(
     private fun transmitToWatch(command: String, reason: String, requestOpen: Boolean, seq: Int) {
         val payload = WatchProtocol.outbound(
             command = command,
-            graceMs = store.settings().graceSeconds * 1000,
+            graceMs = intelligence.baseGraceMs().toInt(),
             reason = reason,
             epoch = watchEpoch,
             seq = seq,
             autoClear = engine.autoClearAlarm,
             flightMs = if (command == "FLIGHT") FLIGHT_MAX_SECONDS * 1000L else 0L,
+            warnMs = if (command == "WARN") intelligence.earlyWarning.ttlMs else 0L,
         )
         watch.send(store.anchorId(), payload, requestOpen) { status ->
             scheduler.postDelayed(0) {
@@ -1169,6 +1405,9 @@ class ProtectionCoordinator(
     )
 
     companion object {
+        /** A manual profile choice pauses automatic selection for this long. */
+        const val MANUAL_OVERRIDE_MS = 4L * 60 * 60 * 1000
+
         /** The only required prerequisite whose loss is treated as a radio loss (airplane mode, Bluetooth off). */
         const val RADIO_PREREQUISITE = "bluetoothEnabled"
 

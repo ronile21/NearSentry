@@ -12,6 +12,9 @@ object SentryRuntime {
     @Volatile
     private var instance: Wiring? = null
 
+    /** Process-wide so a stale prompt result from a recreated Activity can never run an action. */
+    val authSession: AuthSession by lazy { AuthSession(SystemMonotonicClock()) }
+
     fun get(context: Context): ProtectionCoordinator = wiring(context).coordinator
 
     /** Doze-capable alarm fired: run a health check and re-arm the alarm. */
@@ -43,6 +46,8 @@ object SentryRuntime {
             wakeLock = PartialWakeLock(context),
             ticker = ticker,
             appVersion = appVersion(context),
+            motion = AndroidMotionSource(context),
+            location = AndroidLocationSource(context),
         )
         return Wiring(coordinator, ticker)
     }

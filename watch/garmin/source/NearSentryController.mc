@@ -170,6 +170,19 @@ class NearSentryController {
         var command = NearSentryState.commandFrom(data);
         if (command == null) { return; }
 
+        if (command == "WARN") {
+            // Advisory only: never changes armed/alarm/grace state and is never required.
+            NearSentryState.setWarningFor(
+                NearSentryState.warnMsFrom(data),
+                NearSentryState.reasonFrom(data)
+            );
+            if (Attention has :vibrate) {
+                Attention.vibrate([new Attention.VibeProfile(50, 200)]);
+            }
+            WatchUi.requestUpdate();
+            return;
+        }
+
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
         var autoClear = NearSentryState.autoClearFrom(data);
@@ -183,6 +196,8 @@ class NearSentryController {
         if (command != "ALARM" && command != "TEST_ALARM") {
             reconcileConnection(true);
         }
+
+        NearSentryState.clearWarning();
 
         if (command == "FLIGHT") {
             // Planned link loss: stay armed, do not alarm until ARMED/ALARM/DISARMED or expiry.

@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
+import com.nearsentry.sentry.ControlApi
+import com.nearsentry.sentry.ControlResult
 import com.nearsentry.sentry.DismissalAuthenticator
 import com.nearsentry.sentry.DismissalOutcome
 import com.nearsentry.sentry.NativeProtectionState
@@ -20,6 +22,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private lateinit var runtime: ProtectionCoordinator
+    private lateinit var controlApi: ControlApi
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     private val permissionLauncher =
@@ -32,6 +35,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         runtime = SentryRuntime.get(applicationContext)
+        controlApi = ControlApi(runtime)
         runtime.resumeIfIntendedArmed()
 
         MethodChannel(
@@ -56,16 +60,8 @@ class MainActivity : FlutterFragmentActivity() {
                         runtime.stopWatchAlarm()
                         result.success(null)
                     }
-                    "enrollAnchor" -> {
-                        runtime.enrollAnchor(call.argument<String>("id").orEmpty())
-                        result.success(null)
-                    }
                     "arm" -> {
                         runtime.arm()
-                        result.success(null)
-                    }
-                    "disarm" -> {
-                        runtime.disarm("user")
                         result.success(null)
                     }
                     "requestAuthenticatedDismissal" -> authenticateDismissal(result)
@@ -85,18 +81,13 @@ class MainActivity : FlutterFragmentActivity() {
                         runtime.endFlightMode()
                         result.success(null)
                     }
-                    "updateSettings" -> {
-                        @Suppress("UNCHECKED_CAST")
-                        runtime.updateSettings(call.arguments as? Map<String, Any?> ?: emptyMap())
-                        result.success(null)
-                    }
                     "requestPrerequisiteAction" ->
                         handlePrerequisiteAction(call.argument<String>("id").orEmpty(), result)
                     "simulate" -> {
                         runtime.simulate(call.argument<String>("action").orEmpty())
                         result.success(null)
                     }
-                    else -> result.notImplemented()
+                    else -> handleControl(call.method, call.arguments, result)
                 }
             } catch (error: Exception) {
                 result.error("NEARSENTRY_ERROR", error.message, null)
@@ -143,6 +134,58 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("AUTH_UNAVAILABLE", outcome.message, null)
             }
         }
+    }
+
+    /**
+     * Everything added after 0.1.0.1 goes through the native [ControlApi], which decides (and unit
+     * tests) whether fingerprint/PIN is required. This Activity only shows the prompt and runs the
+     * action the native layer returned, once, through a single-use [AuthSession] ticket.
+     */
+    private fun handleControl(method: String, arguments: Any?, result: MethodChannel.Result) {
+        val args = (arguments as? Map<*, *>)
+            ?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
+        when (val outcome = controlApi.handle(method, args)) {
+            is ControlResult.Value -> result.success(outcome.value ?: true)
+            is ControlResult.Unknown -> result.notImplemented()
+            is ControlResult.NeedsAuth -> authenticateControl(result, outcome)
+        }
+    }
+
+    private fun authenticateControl(result: MethodChannel.Result, needs: ControlResult.NeedsAuth) {
+        val session = SentryRuntime.authSession
+        val ticket = session.begin(needs.authAction)
+        if (ticket == null) {
+            result.error("AUTH_BUSY", "Another authentication is already in progress", null)
+            return
+        }
+        DismissalAuthenticator(this, needs.authAction.title, needs.authAction.subtitle)
+            .authenticate { outcome ->
+                when (outcome) {
+                    DismissalOutcome.Success -> {
+                        if (!session.complete(ticket)) {
+                            result.error("AUTH_STALE", "Authentication expired; try again", null)
+                        } else {
+                            try {
+                                result.success(needs.action() ?: true)
+                            } catch (error: Exception) {
+                                result.error("NEARSENTRY_ERROR", error.message, null)
+                            }
+                        }
+                    }
+                    DismissalOutcome.Cancelled -> {
+                        session.abort(ticket)
+                        result.success(false)
+                    }
+                    is DismissalOutcome.Failed -> {
+                        session.abort(ticket)
+                        result.error("AUTH_FAILED", outcome.message, null)
+                    }
+                    is DismissalOutcome.Unavailable -> {
+                        session.abort(ticket)
+                        result.error("AUTH_UNAVAILABLE", outcome.message, null)
+                    }
+                }
+            }
     }
 
     /**

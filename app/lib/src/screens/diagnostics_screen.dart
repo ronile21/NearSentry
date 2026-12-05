@@ -27,6 +27,13 @@ class DiagnosticsScreen extends StatelessWidget {
         if (snapshot.degradedReason != null)
           _Row('Degraded reason', snapshot.degradedReason!),
         _Row('Message', snapshot.message),
+        _Row('Signal', '${snapshot.section('signal')}'),
+        _Row('Motion', '${snapshot.section('motion')}'),
+        _Row('Last loss assessment', '${snapshot.section('assessment')}'),
+        _Row('Last risk', '${snapshot.section('risk')}'),
+        _Row('Last grace decision', '${snapshot.section('graceDecision')}'),
+        _Row('Effective configuration',
+            '${snapshot.section('effectiveConfig')}'),
         const SizedBox(height: 20),
         Text(
           'Garmin watch app',

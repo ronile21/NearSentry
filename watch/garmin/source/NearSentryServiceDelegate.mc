@@ -17,6 +17,16 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             return;
         }
 
+        if (command == "WARN") {
+            // Advisory early warning: stored for the view, no state change, no ACK.
+            NearSentryState.setWarningFor(
+                NearSentryState.warnMsFrom(data),
+                NearSentryState.reasonFrom(data)
+            );
+            Background.exit(null);
+            return;
+        }
+
         // Stale or duplicated messages are acknowledged but never applied.
         if (NearSentryProtocol.admit(data) == NearSentryProtocol.ADMIT_STALE) {
             NearSentryTransport.sendBackgroundAck(command, "stale", data, null);

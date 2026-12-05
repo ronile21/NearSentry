@@ -109,6 +109,11 @@ class FakeStore : SentryStore {
         return watchEpoch
     }
     override fun runtimeGeneration() = generation
+    val blobs = mutableMapOf<String, String>()
+    override fun blob(key: String): String? = blobs[key]
+    override fun saveBlob(key: String, value: String) {
+        blobs[key] = value
+    }
     override fun appendTelemetry(record: TelemetryRecord) {
         records += record
     }
@@ -149,7 +154,7 @@ class FakeMonitor(private val time: VirtualTime) : AnchorMonitor {
 
     override fun availableAnchors() = listOf(AnchorDescriptor("garmin-1", "Fenix 7X", "connected"))
 
-    fun emit(status: AnchorStatus, reason: String = "test") {
+    fun emit(status: AnchorStatus, reason: String = "test", rssi: Int? = null) {
         currentStatus = if (status == AnchorStatus.UNKNOWN) currentStatus else status
         listener?.invoke(
             AnchorObservation(
@@ -157,6 +162,7 @@ class FakeMonitor(private val time: VirtualTime) : AnchorMonitor {
                 monotonicTimestampMs = time.elapsedMs(),
                 status = status,
                 source = "test_monitor",
+                rssi = rssi,
                 confidence = "high",
                 diagnosticReason = reason,
             ),
@@ -298,6 +304,33 @@ class FakeTicker : HealthTicker {
     fun fire() = tick?.invoke()
 }
 
+class FakeLocation : LocationSource {
+    var fix: LocationFix? = null
+    var cap = LocationCapability.AVAILABLE
+    override fun capability() = cap
+    override fun lastFix() = fix
+}
+
+class FakeMotion : MotionSource {
+    var running = false
+    var cap = MotionCapability.AVAILABLE
+    private var listener: ((MotionSample) -> Unit)? = null
+    override fun capability() = cap
+    override fun start(listener: (MotionSample) -> Unit) {
+        running = true
+        this.listener = listener
+    }
+
+    override fun stop() {
+        running = false
+        listener = null
+    }
+
+    fun emit(sample: MotionSample) {
+        listener?.invoke(sample)
+    }
+}
+
 /** Wires a complete coordinator over the virtual platform. */
 class Rig(startEpochSeconds: Long = 1_000L) {
     /** Mutable wall clock (seconds) used for flight-mode duration and watch epochs. */
@@ -312,6 +345,8 @@ class Rig(startEpochSeconds: Long = 1_000L) {
     val notifier = FakeNotifier()
     val wake = FakeWakeLock()
     val ticker = FakeTicker()
+    val location = FakeLocation()
+    val motion = FakeMotion()
     var coordinator = build()
 
     fun build() = ProtectionCoordinator(
@@ -329,6 +364,9 @@ class Rig(startEpochSeconds: Long = 1_000L) {
         appVersion = "test",
         wallClock = { "2026-01-01T00:00:00Z" },
         epochSeconds = { wallSeconds },
+        motion = motion,
+        location = location,
+        zone = java.time.ZoneOffset.UTC,
     )
 
     /** Simulates the process being killed and recreated with durable state intact. */
@@ -345,8 +383,8 @@ class Rig(startEpochSeconds: Long = 1_000L) {
         time.runPending()
     }
 
-    fun emit(status: AnchorStatus, reason: String = "test") {
-        monitor.emit(status, reason)
+    fun emit(status: AnchorStatus, reason: String = "test", rssi: Int? = null) {
+        monitor.emit(status, reason, rssi)
         time.runPending()
     }
 

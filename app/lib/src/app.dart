@@ -9,6 +9,7 @@ import 'screens/history_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/setup_screen.dart';
+import 'screens/tools_screen.dart';
 import 'theme/app_theme.dart';
 
 class NearSentryApp extends StatefulWidget {
@@ -126,12 +127,14 @@ class _HomeShellState extends State<_HomeShell> {
     final pages = <Widget>[
       DashboardScreen(controller: widget.controller),
       HistoryScreen(controller: widget.controller),
+      ToolsScreen(controller: widget.controller),
       SettingsScreen(controller: widget.controller),
       DiagnosticsScreen(controller: widget.controller),
     ];
     final titles = <String>[
       AppInfo.displayName,
       'Event history',
+      'Tools',
       'Settings',
       'Diagnostics',
     ];
@@ -174,7 +177,11 @@ class _HomeShellState extends State<_HomeShell> {
             label: 'History',
           ),
           NavigationDestination(
-            icon: Icon(Icons.tune),
+            icon: Icon(Icons.apps),
+            label: 'Tools',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
             label: 'Settings',
           ),
           NavigationDestination(

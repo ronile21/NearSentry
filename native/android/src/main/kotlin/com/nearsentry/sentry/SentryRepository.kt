@@ -15,6 +15,17 @@ data class SentrySettings(
     val simulationMode: Boolean,
     /** D-2 (ADR-0016): see [AlarmClearPolicy]. */
     val alarmClearPolicy: String = AlarmClearPolicy.REQUIRE_AUTH,
+    /** 0.1.0.8: sensitivity preset. */
+    val sensitivity: Sensitivity = Sensitivity.NORMAL,
+    /** 0.1.0.3: opt-in bounded extension for suspected transient losses. */
+    val falseAlarmReduction: Boolean = false,
+    val extensionMaxMs: Int = GracePolicy.DEFAULT_EXTENSION_MS.toInt(),
+    /** 0.1.0.5: opt-in bounded learning of benign loss durations. */
+    val adaptiveSensitivity: Boolean = false,
+    /** 0.1.0.8: alarm stream volume (never below [ConfigLimits.VOLUME_MIN]). */
+    val alarmVolumePercent: Int = 100,
+    /** Increases on every accepted settings write (0.1.0.8). */
+    val configRevision: Long = 0,
 )
 
 object AlarmClearPolicy {
@@ -81,6 +92,14 @@ class SentryRepository(context: Context) : SentryStore {
         alarmClearPolicy = AlarmClearPolicy.normalize(
             preferences.getString("alarmClearPolicy", null),
         ),
+        sensitivity = Sensitivity.parse(preferences.getString("sensitivity", null)),
+        falseAlarmReduction = preferences.getBoolean("falseAlarmReduction", false),
+        extensionMaxMs = preferences.getInt("extensionMaxMs", GracePolicy.DEFAULT_EXTENSION_MS.toInt())
+            .coerceIn(0, ConfigLimits.EXTENSION_MAX_MS),
+        adaptiveSensitivity = preferences.getBoolean("adaptiveSensitivity", false),
+        alarmVolumePercent = preferences.getInt("alarmVolumePercent", 100)
+            .coerceIn(ConfigLimits.VOLUME_MIN, ConfigLimits.VOLUME_MAX),
+        configRevision = preferences.getLong("configRevision", 0),
     )
 
     override fun saveSettings(settings: SentrySettings) {
@@ -92,7 +111,16 @@ class SentryRepository(context: Context) : SentryStore {
             .putInt("telemetryRetention", settings.telemetryRetention.coerceIn(50, 1000))
             .putBoolean("simulationMode", settings.simulationMode)
             .putString("alarmClearPolicy", AlarmClearPolicy.normalize(settings.alarmClearPolicy))
-            .putInt("schemaVersion", 1)
+            .putString("sensitivity", settings.sensitivity.name.lowercase())
+            .putBoolean("falseAlarmReduction", settings.falseAlarmReduction)
+            .putInt("extensionMaxMs", settings.extensionMaxMs.coerceIn(0, ConfigLimits.EXTENSION_MAX_MS))
+            .putBoolean("adaptiveSensitivity", settings.adaptiveSensitivity)
+            .putInt(
+                "alarmVolumePercent",
+                settings.alarmVolumePercent.coerceIn(ConfigLimits.VOLUME_MIN, ConfigLimits.VOLUME_MAX),
+            )
+            .putLong("configRevision", settings.configRevision)
+            .putInt("schemaVersion", 2)
             .commit()
         trimTelemetry(settings.telemetryRetention)
     }
@@ -138,6 +166,12 @@ class SentryRepository(context: Context) : SentryStore {
     }
 
     override fun runtimeGeneration(): Int = preferences.getInt("runtimeGeneration", 0)
+
+    override fun blob(key: String): String? = preferences.getString("blob.$key", null)
+
+    override fun saveBlob(key: String, value: String) {
+        preferences.edit().putString("blob.$key", value).commit()
+    }
 
     override fun appendTelemetry(record: TelemetryRecord) {
         val array = readTelemetryArray()

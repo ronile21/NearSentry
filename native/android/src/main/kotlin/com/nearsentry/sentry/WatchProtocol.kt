@@ -24,6 +24,7 @@ object WatchProtocol {
         seq: Int,
         autoClear: Boolean = false,
         flightMs: Long = 0L,
+        warnMs: Long = 0L,
     ): Map<String, Any> {
         val payload = mutableMapOf<String, Any>(
             "protocol" to VERSION,
@@ -37,6 +38,8 @@ object WatchProtocol {
         )
         // FLIGHT carries its bounded duration so the watch can never stay silent indefinitely.
         if (flightMs > 0L) payload["flightMs"] = flightMs
+        // 0.1.0.11: advisory early warning; expires on the watch after warnMs (best effort, no ACK awaited).
+        if (warnMs > 0L) payload["warnMs"] = warnMs
         return payload
     }
 
