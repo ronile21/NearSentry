@@ -17,6 +17,14 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             return;
         }
 
+        if (command == "FIND") {
+            // The foreground app vibrates and shows it; in the background only wake the user-visible app.
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "FIND WATCH");
+            requestWake("NearSentry: phone is looking for this watch");
+            Background.exit(null);
+            return;
+        }
+
         if (command == "WARN") {
             // Advisory early warning: stored for the view, no state change, no ACK.
             NearSentryState.setWarningFor(

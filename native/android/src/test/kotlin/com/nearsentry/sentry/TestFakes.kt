@@ -222,10 +222,21 @@ class FakeAlarm : AlarmEffects {
     var startCount = 0
     var stopCount = 0
     var active = false
+    var lastStarted: SentrySettings? = null
+    var elevations = 0
+    var flashOn = false
+    var locating = false
+    var previews = 0
     override fun start(settings: SentrySettings) {
         startCount++
         active = true
+        lastStarted = settings
     }
+
+    override fun elevate(settings: SentrySettings) { elevations++ }
+    override fun flash(on: Boolean) { flashOn = on }
+    override fun locate(on: Boolean) { locating = on }
+    override fun preview(settings: SentrySettings, flash: Boolean) { previews++ }
 
     override fun stop() {
         stopCount++
@@ -332,6 +343,12 @@ class FakeMotion : MotionSource {
 }
 
 /** Wires a complete coordinator over the virtual platform. */
+class FakeLocker(var cap: LockCapability = LockCapability.AVAILABLE) : PhoneLocker {
+    var locks = 0
+    override fun capability() = cap
+    override fun lockNow(): Boolean { locks++; return cap == LockCapability.AVAILABLE }
+}
+
 class Rig(startEpochSeconds: Long = 1_000L) {
     /** Mutable wall clock (seconds) used for flight-mode duration and watch epochs. */
     var wallSeconds = startEpochSeconds
@@ -347,6 +364,7 @@ class Rig(startEpochSeconds: Long = 1_000L) {
     val ticker = FakeTicker()
     val location = FakeLocation()
     val motion = FakeMotion()
+    val locker = FakeLocker()
     var coordinator = build()
 
     fun build() = ProtectionCoordinator(
@@ -367,6 +385,7 @@ class Rig(startEpochSeconds: Long = 1_000L) {
         motion = motion,
         location = location,
         zone = java.time.ZoneOffset.UTC,
+        phoneLocker = locker,
     )
 
     /** Simulates the process being killed and recreated with durable state intact. */

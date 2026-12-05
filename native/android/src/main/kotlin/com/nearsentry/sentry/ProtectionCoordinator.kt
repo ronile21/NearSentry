@@ -27,7 +27,7 @@ class ProtectionCoordinator(
     private val notifier: HealthNotifier,
     private val clock: MonotonicClock,
     private val scheduler: TaskScheduler,
-    private val wakeLock: WakeLockPort,
+    wakeLock: WakeLockPort,
     private val ticker: HealthTicker,
     private val appVersion: String,
     private val wallClock: () -> String = { Instant.now().toString() },
@@ -35,7 +35,17 @@ class ProtectionCoordinator(
     motion: MotionSource = NoMotionSource,
     private val location: LocationSource = NoLocationSource,
     private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    phoneLocker: PhoneLocker = NoPhoneLocker,
 ) {
+    /** 0.1.0.12-0.1.0.47 feature layer (ADR-0018). */
+    private val hub = FeatureHub(store, clock, scheduler, alarm, location, phoneLocker, epochSeconds)
+    private var uncleanStartPending = store.armedIntended() && store.flightStartedEpochSeconds() == 0L
+
+    /**
+     * Counts wake-lock holding time for the power report; behaviour is unchanged. Inside this initializer
+     * `wakeLock` is the constructor parameter (the platform lock), everywhere else it is this counting wrapper.
+     */
+    private val wakeLock: WakeLockPort = CountingWakeLock(wakeLock, clock) { hub.power }
     private val engine = NativeProtectionEngine()
     private val intelligence = ProtectionIntelligence(store, epochSeconds, motion)
     private val graceTimer = DeadlineTimer(clock, scheduler)
@@ -163,7 +173,8 @@ class ProtectionCoordinator(
             "airplaneMode" to prerequisites.airplaneModeOn(),
             "alarmClearPolicy" to store.settings().alarmClearPolicy,
             "prerequisites" to prerequisites.snapshot(),
-        ) + intelligence.snapshot(clock.elapsedMs())
+        ) + intelligence.snapshot(clock.elapsedMs()) +
+            hub.snapshot(clock.elapsedMs(), engine.state, engine.graceDeadlineMs)
     }
 
     fun publishSnapshot() {
@@ -236,6 +247,8 @@ class ProtectionCoordinator(
         val current = store.settings()
         val updated = previewSettings(values)
         store.saveSettings(updated)
+        hub.authorizedConfigChange(updated.configRevision)
+        hub.note("settings", "updated:rev" + updated.configRevision)
         engine.autoClearAlarm = updated.alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
         // Never mutate the timing of a grace period that is already running (nor an alarm).
         applyEffectiveGrace()
@@ -252,6 +265,105 @@ class ProtectionCoordinator(
         if (engine.state != NativeProtectionState.GRACE && engine.state != NativeProtectionState.ALARM) {
             engine.setGraceMs(intelligence.baseGraceMs())
         }
+    }
+
+    // ------------------------------------------------- feature layer (ADR-0018)
+
+    fun features(): Map<String, Any?> = hub.features.toMap()
+
+    fun featuresWouldWeaken(values: Map<String, Any?>): Boolean = hub.featuresWouldWeaken(values)
+
+    fun featuresTouchPhoneLock(values: Map<String, Any?>): Boolean = hub.touchesPhoneLock(values)
+
+    fun updateFeatures(values: Map<String, Any?>) {
+        hub.updateFeatures(values)
+        publishSnapshot()
+    }
+
+    private fun onElevated() {
+        if (engine.state != NativeProtectionState.GRACE) return
+        val plan = hub.plan(store.settings(), AlarmStage.ELEVATED, watchSync == "confirmed", true)
+        alarm.elevate(EffectPlanner.apply(store.settings(), plan))
+        if (plan.watchAlert) sendWatchCommand("WARN", requestOpen = false, reason = "elevated")
+        publishSnapshot()
+    }
+
+    /** 0.1.0.13: short demonstration of the planned effects; refused unless protection is off. */
+    fun previewEffects() {
+        check(engine.state == NativeProtectionState.DISARMED) { "Effects can only be previewed while protection is off" }
+        val plan = hub.plan(store.settings(), AlarmStage.FULL, watchSync == "confirmed", true)
+        alarm.preview(EffectPlanner.apply(store.settings(), plan), plan.phoneFlash)
+    }
+
+    /** 0.1.0.33 (watch asks) / owner stop. */
+    fun findPhone(start: Boolean): Boolean {
+        val ok = hub.findPhone(start, engine.state)
+        publishSnapshot()
+        return ok
+    }
+
+    /** 0.1.0.34: ask the watch to vibrate and show a bounded "find me" notice. */
+    fun findWatch() {
+        sendWatchCommand("FIND", requestOpen = true, reason = "find_watch", allowInSimulation = false)
+        hub.note("find_watch", "requested")
+    }
+
+    fun journal(): List<Map<String, Any?>> = hub.journal.recent()
+
+    fun journalIntact(): Boolean = hub.journal.verify().ok
+
+    fun incidents(): List<Map<String, Any?>> = hub.incidents.all().asReversed().map { it.toMap() }
+
+    fun reliabilityReport(): Map<String, Any?> = hub.reliability.report(clock.elapsedMs())
+
+    fun powerReport(): Map<String, Any?> = hub.power.report(clock.elapsedMs())
+
+    fun diagnostics(): List<Map<String, Any?>> = hub.diagnostics(
+        DiagnosticInputs(
+            prerequisites = prerequisites.snapshot(),
+            anchorEnrolled = !store.anchorId().isNullOrBlank(),
+            watchAppStatus = lastWatchAppStatus,
+            watchSync = watchSync,
+            state = engine.state,
+            journalIntact = true,
+            tamper = emptyList(),
+            signalCapability = intelligence.signal.state(clock.elapsedMs()).capability.name.lowercase(),
+            motionCapability = intelligence.motionCapability().name.lowercase(),
+            locationCapability = location.capability().name.lowercase(),
+        ),
+    )
+
+    fun exportBackup(passphrase: String): String {
+        val backup = ConfigBackup.export(store, passphrase)
+        hub.note("backup", "exported")
+        return backup
+    }
+
+    fun restoreBackup(backup: String, passphrase: String): Int {
+        check(engine.state == NativeProtectionState.DISARMED) { "Restore is only possible while protection is off" }
+        val restored = ConfigBackup.restore(store, backup, passphrase)
+        hub.authorizedConfigChange(store.settings().configRevision)
+        hub.note("backup", "restored:$restored")
+        intelligence.reloadDocuments()
+        publishSnapshot()
+        return restored
+    }
+
+    /** Deletes incident history, journal and analytics (never settings or protection state). */
+    fun deleteStoredData() {
+        hub.incidents.clear()
+        hub.journal.clear()
+        hub.reliability.reset()
+        hub.power.reset()
+        hub.note("data", "deleted")
+        publishSnapshot()
+    }
+
+    fun setTransportMode(mode: String): Boolean {
+        val parsed = runCatching { TransportAuth.Mode.valueOf(mode.uppercase()) }.getOrNull() ?: return false
+        val ok = hub.transport.setMode(parsed)
+        if (ok) hub.note("transport", "mode:" + parsed.name.lowercase())
+        return ok
     }
 
     // --------------------------------------------------------------- profiles
@@ -413,6 +525,7 @@ class ProtectionCoordinator(
         }
 
         store.setArmedIntended(true)
+        hub.note("arm", "requested")
         transition(NativeEngineEvent(NativeEventType.ARM, clock.elapsedMs()), "arm", "user")
         try {
             host.startMonitoringService()
@@ -440,6 +553,7 @@ class ProtectionCoordinator(
         if (engine.state == NativeProtectionState.CHALLENGE) {
             throw IllegalStateException("Confirm it is you first: authenticate on the phone")
         }
+        hub.note("disarm", source)
         transition(
             NativeEngineEvent(NativeEventType.DISARM, clock.elapsedMs()),
             "disarm",
@@ -450,6 +564,7 @@ class ProtectionCoordinator(
 
     fun authenticatedDismissal() {
         if (engine.state != NativeProtectionState.ALARM) return
+        hub.note("auth", "alarm_dismissed")
         transition(
             NativeEngineEvent(NativeEventType.AUTHENTICATED_DISMISSAL, clock.elapsedMs()),
             "authenticated_dismissal",
@@ -688,7 +803,10 @@ class ProtectionCoordinator(
     // ----------------------------------------------------------- health ticker
 
     fun onHealthTick() {
+        hub.power.healthTick()
         retryUnconfirmedWatchCommand()
+        hub.observeTamper(store.armedIntended(), prerequisites.failingRequired(), uncleanStartPending)
+        uncleanStartPending = false
         if (!store.armedIntended()) return
         when (engine.state) {
             NativeProtectionState.DISARMED -> Unit
@@ -973,6 +1091,9 @@ class ProtectionCoordinator(
                 )
                 graceTimer.start(deadline) { onGraceDeadlineReached() }
                 startCountdown()
+                hub.onGraceEntered(deadline, result.reason, intelligence.baseGraceMs(), store.settings().configRevision) {
+                    onElevated()
+                }
             }
         } else {
             graceTimer.cancel()
@@ -1036,7 +1157,11 @@ class ProtectionCoordinator(
         when (result.current) {
             NativeProtectionState.ALARM -> {
                 wakeLock.acquire(ALARM_WAKE_HOLD_MS)
-                alarm.start(store.settings())
+                val plainSeparation = !(result.reason.startsWith("degraded") || result.reason.contains("challenge") ||
+                    result.reason.contains("radio") || result.reason.contains("flight"))
+                val plan = hub.plan(store.settings(), AlarmStage.FULL, watchSync == "confirmed", plainSeparation)
+                alarm.start(EffectPlanner.apply(store.settings(), plan))
+                if (entered) hub.onAlarmEntered(plan, result.reason)
             }
             NativeProtectionState.GRACE, NativeProtectionState.CHALLENGE -> Unit
             else -> {
@@ -1073,6 +1198,7 @@ class ProtectionCoordinator(
         }
         if (entered) intelligence.activeWarning = null
         if (result.current == NativeProtectionState.ALARM && entered) intelligence.onAlarm()
+        hub.onTransition(result.previous, result.current)
         if (result.current == NativeProtectionState.PROTECTED ||
             result.previous == NativeProtectionState.GRACE
         ) {
@@ -1156,6 +1282,13 @@ class ProtectionCoordinator(
     // ------------------------------------------------------------ watch inbound
 
     private fun handleWatchInbound(payload: Map<String, Any?>) {
+        val verdict = hub.transport.verify(payload)
+        if (!hub.transport.accepts(verdict)) {
+            lastWatchAppStatus = "watch:rejected_" + verdict.name.lowercase()
+            hub.note("transport", "rejected_" + verdict.name.lowercase())
+            publishSnapshot()
+            return
+        }
         when (payload["type"]?.toString()?.uppercase()) {
             "ACK" -> {
                 val ack = WatchProtocol.parseAck(payload)
@@ -1181,6 +1314,14 @@ class ProtectionCoordinator(
         when (action) {
             "START" -> watchStart()
             "STOP" -> watchStop()
+            "FIND_PHONE" -> {
+                val ok = hub.findPhone(true, engine.state)
+                lastWatchAppStatus = if (ok) "watch:find_phone_started" else "watch:find_phone_refused"
+            }
+            "FIND_PHONE_STOP" -> {
+                hub.findPhone(false, engine.state)
+                lastWatchAppStatus = "watch:find_phone_stopped"
+            }
             else -> {
                 lastWatchAppStatus = "watch:control_unknown"
                 lastMessage = "Unknown Garmin watch control action: $action"
@@ -1325,7 +1466,8 @@ class ProtectionCoordinator(
             flightMs = if (command == "FLIGHT") FLIGHT_MAX_SECONDS * 1000L else 0L,
             warnMs = if (command == "WARN") intelligence.earlyWarning.ttlMs else 0L,
         )
-        watch.send(store.anchorId(), payload, requestOpen) { status ->
+        hub.power.watchMessage()
+        watch.send(store.anchorId(), hub.transport.sign(payload), requestOpen) { status ->
             scheduler.postDelayed(0) {
                 lastWatchAppStatus = status
                 publishSnapshot()
@@ -1430,5 +1572,22 @@ class ProtectionCoordinator(
         const val COUNTDOWN_TICK_MS = 200L
         const val MAX_LISTEN_RETRIES = 4
         const val LISTEN_RETRY_STEP_MS = 750L
+    }
+}
+
+
+private class CountingWakeLock(
+    private val inner: WakeLockPort,
+    private val clock: MonotonicClock,
+    private val power: () -> PowerStats,
+) : WakeLockPort {
+    override fun acquire(maxHoldMs: Long) {
+        power().wakeLockAcquired(clock.elapsedMs())
+        inner.acquire(maxHoldMs)
+    }
+
+    override fun release() {
+        power().wakeLockReleased(clock.elapsedMs())
+        inner.release()
     }
 }

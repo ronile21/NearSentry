@@ -81,6 +81,11 @@ class MainActivity : FlutterFragmentActivity() {
                         runtime.endFlightMode()
                         result.success(null)
                     }
+                    "requestPhoneLockGrant" -> {
+                        // 0.1.0.18: opens the SYSTEM device-admin dialog; NearSentry never grants itself.
+                        startActivity(com.nearsentry.sentry.AndroidPhoneLocker(this).grantIntent())
+                        result.success(null)
+                    }
                     "requestPrerequisiteAction" ->
                         handlePrerequisiteAction(call.argument<String>("id").orEmpty(), result)
                     "simulate" -> {

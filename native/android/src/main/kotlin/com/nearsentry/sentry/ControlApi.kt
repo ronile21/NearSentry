@@ -109,6 +109,51 @@ class ControlApi(private val coordinator: ProtectionCoordinator) {
             ControlResult.Value(null)
         }
 
+        // ---- 0.1.0.12 - 0.1.0.47 (ADR-0018)
+        "queryFeatures" -> ControlResult.Value(coordinator.features())
+        "queryJournal" -> ControlResult.Value(mapOf("entries" to coordinator.journal(), "intact" to coordinator.journalIntact()))
+        "queryIncidents" -> ControlResult.Value(coordinator.incidents())
+        "queryDiagnostics" -> ControlResult.Value(coordinator.diagnostics())
+        "queryReliability" -> ControlResult.Value(coordinator.reliabilityReport() + ("power" to coordinator.powerReport()))
+
+        "updateFeatures" -> {
+            val values = args.filterKeys { it != "_" }
+            when {
+                coordinator.featuresTouchPhoneLock(values) ->
+                    ControlResult.NeedsAuth(AuthAction.ENABLE_PHONE_LOCK) { coordinator.updateFeatures(values); null }
+                coordinator.featuresWouldWeaken(values) ->
+                    ControlResult.NeedsAuth(AuthAction.WEAKEN_SETTINGS) { coordinator.updateFeatures(values); null }
+                else -> { coordinator.updateFeatures(values); ControlResult.Value(null) }
+            }
+        }
+
+        "previewEffects" -> { coordinator.previewEffects(); ControlResult.Value(null) }
+        "findWatch" -> { coordinator.findWatch(); ControlResult.Value(null) }
+        "findPhoneStop" -> { coordinator.findPhone(false); ControlResult.Value(null) }
+
+        "exportBackup" -> {
+            val passphrase = args["passphrase"] as? String ?: ""
+            ControlResult.NeedsAuth(AuthAction.EXPORT_BACKUP) { coordinator.exportBackup(passphrase) }
+        }
+
+        "restoreBackup" -> {
+            val backup = args["backup"] as? String ?: ""
+            val passphrase = args["passphrase"] as? String ?: ""
+            ControlResult.NeedsAuth(AuthAction.IMPORT_BACKUP) { coordinator.restoreBackup(backup, passphrase) }
+        }
+
+        "deleteData" -> ControlResult.NeedsAuth(AuthAction.DELETE_DATA) { coordinator.deleteStoredData(); null }
+
+        // Enforcing transport authentication is stricter; only the weaker direction needs the owner.
+        "setTransportMode" -> {
+            val mode = args["mode"] as? String ?: "off"
+            if (mode.equals("off", ignoreCase = true)) {
+                ControlResult.NeedsAuth(AuthAction.WEAKEN_SETTINGS) { coordinator.setTransportMode(mode) }
+            } else {
+                ControlResult.Value(coordinator.setTransportMode(mode))
+            }
+        }
+
         else -> ControlResult.Unknown(method)
     }
 

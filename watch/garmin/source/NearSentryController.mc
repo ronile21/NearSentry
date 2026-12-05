@@ -34,6 +34,20 @@ class NearSentryController {
 
     function isAlarmActive() { return _alarmActive; }
 
+    // 0.1.0.33 find phone: UP key asks the phone to ring (bounded by the phone); a second press stops it.
+    var _findingPhone = false;
+
+    function toggleFindPhone() as Void {
+        if (_alarmActive) { return; }
+        _findingPhone = !_findingPhone;
+        NearSentryTransport.sendControl(_findingPhone ? "FIND_PHONE" : "FIND_PHONE_STOP");
+        NearSentryState.setWarningFor(5000, _findingPhone ? "FINDING PHONE" : "FIND STOPPED");
+        try {
+            if (Attention has :vibrate) { Attention.vibrate([new Attention.VibeProfile(50, 150)]); }
+        } catch (error) {}
+        WatchUi.requestUpdate();
+    }
+
     function handleTap(x, y) {
         var action = _view.actionAt(x, y);
 
@@ -178,6 +192,28 @@ class NearSentryController {
             );
             if (Attention has :vibrate) {
                 Attention.vibrate([new Attention.VibeProfile(50, 200)]);
+            }
+            WatchUi.requestUpdate();
+            return;
+        }
+
+        if (command == "FIND") {
+            // 0.1.0.34 find watch: bounded, advisory, never changes armed/alarm state.
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "FIND WATCH");
+            try {
+                if (Attention has :vibrate) {
+                    Attention.vibrate([
+                        new Attention.VibeProfile(100, 800),
+                        new Attention.VibeProfile(0, 300),
+                        new Attention.VibeProfile(100, 800),
+                        new Attention.VibeProfile(0, 300),
+                        new Attention.VibeProfile(100, 800)
+                    ]);
+                }
+                if (Attention has :playTone) { Attention.playTone(Attention.TONE_LOUD_BEEP); }
+                if (Attention has :backlight) { Attention.backlight(true); }
+            } catch (error) {
+                System.println("NearSentry find-watch attention failed: " + error);
             }
             WatchUi.requestUpdate();
             return;

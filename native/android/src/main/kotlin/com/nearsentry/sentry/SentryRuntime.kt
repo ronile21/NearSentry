@@ -48,6 +48,7 @@ object SentryRuntime {
             appVersion = appVersion(context),
             motion = AndroidMotionSource(context),
             location = AndroidLocationSource(context),
+            phoneLocker = AndroidPhoneLocker(context),
         )
         return Wiring(coordinator, ticker)
     }

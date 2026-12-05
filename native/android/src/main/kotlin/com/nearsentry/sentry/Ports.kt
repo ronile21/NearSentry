@@ -48,6 +48,32 @@ interface HostControl {
 interface AlarmEffects {
     fun start(settings: SentrySettings)
     fun stop()
+
+    /** 0.1.0.12: pre-alarm attention (heads-up notification, short vibration); never a siren. */
+    fun elevate(settings: SentrySettings) {}
+
+    /** 0.1.0.13: camera-flash channel while the alarm is active. */
+    fun flash(on: Boolean) {}
+
+    /** 0.1.0.33: bounded phone-locating sound, independent of the alarm. */
+    fun locate(on: Boolean) {}
+
+    /** 0.1.0.13: short demonstration of the planned effects (only used while disarmed). */
+    fun preview(settings: SentrySettings, flash: Boolean) {}
+}
+
+/** 0.1.0.18: optional phone lock. Locking is a platform capability that needs an explicit owner grant. */
+enum class LockCapability { UNAVAILABLE, NOT_GRANTED, AVAILABLE }
+
+interface PhoneLocker {
+    fun capability(): LockCapability
+    /** Returns true only when the platform accepted the lock request. */
+    fun lockNow(): Boolean
+}
+
+object NoPhoneLocker : PhoneLocker {
+    override fun capability() = LockCapability.UNAVAILABLE
+    override fun lockNow() = false
 }
 
 /** Watch transport. Callbacks may arrive on any thread. */

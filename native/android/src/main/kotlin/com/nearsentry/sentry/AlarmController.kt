@@ -14,6 +14,9 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.hardware.camera2.CameraManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
@@ -43,6 +46,12 @@ class AlarmController(
     private var active = false
     private var previousAlarmVolume: Int? = null
     private var audioFocusGranted = false
+    private var volumePercent = 100
+    private var locating = false
+    private var previewing = false
+    private val main = Handler(Looper.getMainLooper())
+    private var flashing = false
+    private var torchOn = false
 
     init {
         createChannels()
@@ -52,6 +61,14 @@ class AlarmController(
     override fun start(settings: SentrySettings) {
         if (active) return
         active = true
+        volumePercent = settings.alarmVolumePercent
+        // The full alarm supersedes the pre-alarm notice and any locate/preview sound.
+        notificationManager.cancel(PRE_ALARM_NOTIFICATION_ID)
+        if (locating || previewing) {
+            stopAlarmAudio()
+            locating = false
+            previewing = false
+        }
 
         val fullScreenIntent = PendingIntent.getActivity(
             context,
@@ -93,6 +110,8 @@ class AlarmController(
 
     @Synchronized
     override fun stop() {
+        notificationManager.cancel(PRE_ALARM_NOTIFICATION_ID)
+        flash(false)
         if (!active) return
         active = false
 
@@ -102,6 +121,104 @@ class AlarmController(
     }
 
     fun isActive(): Boolean = active
+
+    /** 0.1.0.12: attention only - a heads-up notification and two short pulses, never sound. */
+    @Synchronized
+    override fun elevate(settings: SentrySettings) {
+        if (active) return
+        val intent = PendingIntent.getActivity(
+            context, 1002,
+            Intent(context, AlarmActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        notificationManager.notify(
+            PRE_ALARM_NOTIFICATION_ID,
+            NotificationCompat.Builder(context, ALARM_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("NearSentry: trusted device is out of range")
+                .setContentText("The alarm will start unless it comes back.")
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(intent)
+                .build(),
+        )
+        if (settings.vibrationEnabled) {
+            vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 150, 250), -1))
+        }
+    }
+
+    /** 0.1.0.13: blink the camera torch while the alarm runs; silently unavailable on devices without one. */
+    @Synchronized
+    override fun flash(on: Boolean) {
+        if (!on) {
+            flashing = false
+            main.removeCallbacks(torchBlink)
+            setTorch(false)
+            return
+        }
+        if (flashing) return
+        flashing = true
+        main.post(torchBlink)
+    }
+
+    private val torchBlink = object : Runnable {
+        override fun run() {
+            if (!flashing) return
+            torchOn = !torchOn
+            setTorch(torchOn)
+            main.postDelayed(this, 400)
+        }
+    }
+
+    private fun setTorch(on: Boolean) {
+        try {
+            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = manager.cameraIdList.firstOrNull {
+                manager.getCameraCharacteristics(it)
+                    .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return
+            manager.setTorchMode(id, on)
+        } catch (error: Exception) {
+            Log.w(TAG, "Torch unavailable: ${error.javaClass.simpleName}")
+            flashing = false
+        }
+    }
+
+    /** 0.1.0.33: ring the phone so the owner can find it. Never starts while a real alarm is active. */
+    @Synchronized
+    override fun locate(on: Boolean) {
+        if (on) {
+            if (active || locating) return
+            locating = true
+            startAlarmAudio()
+        } else if (locating) {
+            locating = false
+            stopAlarmAudio()
+        }
+    }
+
+    /** 0.1.0.13: three-second demonstration of the planned channels; no alarm notification. */
+    @Synchronized
+    override fun preview(settings: SentrySettings, flash: Boolean) {
+        if (active || locating || previewing) return
+        previewing = true
+        volumePercent = settings.alarmVolumePercent
+        if (settings.soundEnabled) startAlarmAudio()
+        if (settings.vibrationEnabled) {
+            vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 200, 500), -1))
+        }
+        if (flash) flash(true)
+        main.postDelayed({
+            synchronized(this) {
+                if (!previewing) return@postDelayed
+                previewing = false
+                stopAlarmAudio()
+                vibrator()?.cancel()
+                flash(false)
+            }
+        }, 3000)
+    }
 
     private fun startAlarmAudio() {
         val focusResult = audioManager.requestAudioFocus(audioFocusRequest)
@@ -113,10 +230,13 @@ class AlarmController(
                 audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             val maxVolume =
                 audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            // 0.1.0.8: the configured level, never below the validated floor.
+            val target = (maxVolume * volumePercent.coerceIn(ConfigLimits.VOLUME_MIN, 100) / 100)
+                .coerceIn(1, maxVolume)
             try {
                 audioManager.setStreamVolume(
                     AudioManager.STREAM_ALARM,
-                    maxVolume,
+                    target,
                     0,
                 )
                 Log.i(
@@ -225,6 +345,7 @@ class AlarmController(
         const val ALARM_CHANNEL = "nearsentry_alarm_v1"
         const val MONITORING_CHANNEL = "nearsentry_monitoring_v1"
         const val ALARM_NOTIFICATION_ID = 4102
+        const val PRE_ALARM_NOTIFICATION_ID = 4103
         const val MONITORING_NOTIFICATION_ID = 4101
     }
 }

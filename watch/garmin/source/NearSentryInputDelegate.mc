@@ -17,6 +17,11 @@ class NearSentryInputDelegate extends WatchUi.InputDelegate {
             return true;
         }
 
+        if (key == WatchUi.KEY_UP && !_controller.isAlarmActive()) {
+            _controller.toggleFindPhone();
+            return true;
+        }
+
         if (key == WatchUi.KEY_DOWN && _controller.isAlarmActive()) {
             _controller.toggleAlarmMute();
             return true;

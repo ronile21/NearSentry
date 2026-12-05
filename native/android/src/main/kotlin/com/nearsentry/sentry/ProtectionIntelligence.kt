@@ -28,6 +28,16 @@ class ProtectionIntelligence(
     val earlyWarning = EarlyWarningPolicy()
     var activeWarning: EarlyWarning? = null
 
+    fun motionCapability() = motionSource.capability()
+
+    /** Re-reads the durable feature documents after a backup restore (never during an incident). */
+    fun reloadDocuments() {
+        calibrator = AdaptiveCalibrator(Calibration.fromJson(store.blob(KEY_CALIBRATION)))
+        book = ProfileBook.fromJson(store.blob(KEY_PROFILES))
+        rules = RuleBook.fromJson(store.blob(KEY_RULES))
+        evaluator.reset()
+    }
+
     fun commitRules(next: RuleBook) {
         rules = next
         store.saveBlob(KEY_RULES, next.toJson())

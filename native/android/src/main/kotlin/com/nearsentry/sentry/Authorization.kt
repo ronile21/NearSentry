@@ -46,6 +46,10 @@ object AuthorizationMatrix {
         "phoneLock.change" to AuthRequirement.STRONG,
         "find.phoneRequest" to AuthRequirement.NONE,
         "find.watchRequest" to AuthRequirement.NONE,
+        "features.weaken" to AuthRequirement.STRONG,
+        "features.strengthen" to AuthRequirement.NONE,
+        "transport.off" to AuthRequirement.STRONG,
+        "transport.enable" to AuthRequirement.NONE,
     )
 }
 
