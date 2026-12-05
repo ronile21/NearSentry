@@ -108,7 +108,7 @@ class NearSentryView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 10, Graphics.FONT_XTINY, "NearSentry by Roni",
             Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, 29, Graphics.FONT_XTINY, "v0.1.0.1",
+        dc.drawText(cx, 29, Graphics.FONT_XTINY, "v0.1.0.47",
             Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(statusColor, Graphics.COLOR_TRANSPARENT);
@@ -130,6 +130,13 @@ class NearSentryView extends WatchUi.View {
             dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, 112, Graphics.FONT_XTINY,
                 "WARNING: " + warning, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
+        if (_armed && !_alarm && !NearSentryState.isBidirectional()) {
+            // 0.1.0.32: the owner switched watch-side phone-loss alarms off. Never hide that.
+            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, 112, Graphics.FONT_XTINY,
+                "Phone-loss alarm OFF", Graphics.TEXT_JUSTIFY_CENTER);
         }
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
@@ -181,6 +188,13 @@ class NearSentryView extends WatchUi.View {
                 height - 50,
                 Graphics.FONT_XTINY,
                 "Tap switch or START/STOP",
+                Graphics.TEXT_JUSTIFY_CENTER
+            );
+            dc.drawText(
+                cx,
+                height - 30,
+                Graphics.FONT_XTINY,
+                "UP: find phone",
                 Graphics.TEXT_JUSTIFY_CENTER
             );
         }

@@ -22,8 +22,8 @@ android {
         applicationId = "com.nearsentry.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10001
-        versionName = "0.1.0.1"
+        versionCode = 10047
+        versionName = "0.1.0.47"
     }
 }
 

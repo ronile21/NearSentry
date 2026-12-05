@@ -127,6 +127,7 @@ class ControlApi(private val coordinator: ProtectionCoordinator) {
             }
         }
 
+        "setLanguage" -> ControlResult.Value(coordinator.setLanguage(args["code"] as? String ?: ""))
         "previewEffects" -> { coordinator.previewEffects(); ControlResult.Value(null) }
         "findWatch" -> { coordinator.findWatch(); ControlResult.Value(null) }
         "findPhoneStop" -> { coordinator.findPhone(false); ControlResult.Value(null) }

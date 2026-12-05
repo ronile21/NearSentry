@@ -2,6 +2,10 @@
 
 Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 34 versions remain approved after the 2026-12-05 scope reduction (14 removed by the owner); 2 explicitly rejected (0.1.0.48, 0.1.0.50). This is a prospective scope specification, not implementation or release evidence. Baseline: 0.1.0.1 Closed Alpha RC; see [release record](v0.1.0.1.md) and [baseline release plan](RELEASE_PLAN.md). The current VERSION and historical release records are unchanged.
 
+## Implementation status (2026-12-05 session)
+
+Versions 0.1.0.2–0.1.0.21, 0.1.0.32–0.1.0.36 and 0.1.0.39–0.1.0.47 (34) have engineering implementations with automated tests and per-version records (`v0.1.0.N.md`). **None has hardware evidence.** 0.1.0.19/0.1.0.20 are complete on the phone side only; the watch-side verifier is blocked (see ADR-0018). Every per-version section below still describes the original approved scope.
+
 ## Scope reduction (owner decision, 2026-12-05)
 
 The only supported hardware is the owner's **Garmin Fenix 7X** and the owner's **Samsung Android phone**. All planning for other devices and for distribution was removed: other Garmin models, Wear OS, Samsung Galaxy Watch, Google Pixel Watch, BLE tags, multiple anchors and assets, composite multi-anchor policies, bag/luggage protection, consent-based family protection and production distribution. See ADR-0016. Removed identifiers stay reserved gaps (never renumbered or recycled). Their detailed specifications were deleted from `docs/02-specifications/forward/`; the history remains in git.
@@ -32,26 +36,26 @@ The only supported hardware is the owner's **Garmin Fenix 7X** and the owner's *
 
 | Version | Approved scope | Planning status |
 |---|---|---|
-| 0.1.0.2 | Bluetooth signal-based proximity | APPROVED / PLANNED |
-| 0.1.0.3 | False-alarm reduction | APPROVED / PLANNED |
-| 0.1.0.4 | Abrupt versus gradual separation | APPROVED / PLANNED |
-| 0.1.0.5 | Adaptive sensitivity | APPROVED / PLANNED |
-| 0.1.0.6 | Motion sensor fusion | APPROVED / PLANNED |
-| 0.1.0.7 | Real-time risk scoring | APPROVED / PLANNED |
-| 0.1.0.8 | Configurable protection parameters | APPROVED / PLANNED |
-| 0.1.0.9 | Protection profiles | APPROVED / PLANNED |
-| 0.1.0.10 | Automatic profile selection | APPROVED / PLANNED |
-| 0.1.0.11 | Watch early warning | APPROVED / PLANNED |
-| 0.1.0.12 | Multi-stage alarm lifecycle | APPROVED / PLANNED |
-| 0.1.0.13 | Independent alarm effects | APPROVED / PLANNED |
-| 0.1.0.14 | Watch-only silent mode | APPROVED / PLANNED |
-| 0.1.0.15 | Maximum protection mode | APPROVED / PLANNED |
-| 0.1.0.16 | Protection tamper detection | APPROVED / PLANNED |
-| 0.1.0.17 | Expanded biometric authorization | APPROVED / PLANNED |
-| 0.1.0.18 | Optional phone lock on theft event | APPROVED / PLANNED |
-| 0.1.0.19 | Authenticated transport | APPROVED / PLANNED |
-| 0.1.0.20 | Impersonation and replay resistance | APPROVED / PLANNED |
-| 0.1.0.21 | Protected security event journal | APPROVED / PLANNED |
+| 0.1.0.2 | Bluetooth signal-based proximity | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.3 | False-alarm reduction | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.4 | Abrupt versus gradual separation | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.5 | Adaptive sensitivity | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.6 | Motion sensor fusion | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.7 | Real-time risk scoring | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.8 | Configurable protection parameters | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.9 | Protection profiles | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.10 | Automatic profile selection | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.11 | Watch early warning | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.12 | Multi-stage alarm lifecycle | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.13 | Independent alarm effects | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.14 | Watch-only silent mode | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.15 | Maximum protection mode | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.16 | Protection tamper detection | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.17 | Expanded biometric authorization | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.18 | Optional phone lock on theft event | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.19 | Authenticated transport | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.20 | Impersonation and replay resistance | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.21 | Protected security event journal | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
 | 0.1.0.22 | Garmin Fenix expansion | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.23 | Garmin Epix and Enduro expansion | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.24 | Garmin Forerunner and Venu expansion | REMOVED / DO NOT IMPLEMENT |
@@ -62,22 +66,22 @@ The only supported hardware is the owner's **Garmin Fenix 7X** and the owner's *
 | 0.1.0.29 | BLE tags and proximity devices | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.30 | Multiple trusted anchors | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.31 | Composite protection policies | REMOVED / DO NOT IMPLEMENT |
-| 0.1.0.32 | Bidirectional device protection | APPROVED / PLANNED |
-| 0.1.0.33 | Find phone from watch | APPROVED / PLANNED |
-| 0.1.0.34 | Find watch from phone | APPROVED / PLANNED |
-| 0.1.0.35 | Last known phone location | APPROVED / PLANNED |
-| 0.1.0.36 | Local incident map | APPROVED / PLANNED |
+| 0.1.0.32 | Bidirectional device protection | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.33 | Find phone from watch | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.34 | Find watch from phone | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.35 | Last known phone location | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.36 | Local incident map | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
 | 0.1.0.37 | Bag and luggage protection | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.38 | Multiple protected assets | REMOVED / DO NOT IMPLEMENT |
-| 0.1.0.39 | Unified dashboard | APPROVED / PLANNED |
-| 0.1.0.40 | Android home-screen widget | APPROVED / PLANNED |
-| 0.1.0.41 | Android Quick Settings tile | APPROVED / PLANNED |
-| 0.1.0.42 | Watch interface refinement | APPROVED / PLANNED |
-| 0.1.0.43 | Localization | APPROVED / PLANNED |
-| 0.1.0.44 | Local reliability analytics | APPROVED / PLANNED |
-| 0.1.0.45 | Power optimization | APPROVED / PLANNED |
-| 0.1.0.46 | Self-diagnostics and repair guidance | APPROVED / PLANNED |
-| 0.1.0.47 | Encrypted configuration backup | APPROVED / PLANNED |
+| 0.1.0.39 | Unified dashboard | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.40 | Android home-screen widget | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.41 | Android Quick Settings tile | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.42 | Watch interface refinement | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.43 | Localization | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.44 | Local reliability analytics | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.45 | Power optimization | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.46 | Self-diagnostics and repair guidance | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
+| 0.1.0.47 | Encrypted configuration backup | APPROVED / ENGINEERING-COMPLETE (hardware UNVERIFIED) |
 | 0.1.0.48 | Cloud contact alert sharing | REJECTED / DO NOT IMPLEMENT |
 | 0.1.0.49 | Consent-based family protection | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.50 | iOS and Apple Watch | REJECTED / DO NOT IMPLEMENT |

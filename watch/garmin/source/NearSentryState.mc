@@ -14,6 +14,7 @@ module NearSentryState {
     const KEY_AUTO_CLEAR = "autoClear";
     const KEY_FLIGHT_UNTIL = "flightUntil";
     const KEY_WARN_UNTIL = "warnUntil";
+    const KEY_BIDI = "bidirectional";
     const KEY_WARN_REASON = "warnReason";
 
     function isArmed() { return Storage.getValue(KEY_ARMED) == true; }
@@ -64,6 +65,17 @@ module NearSentryState {
     }
 
     function clearFlight() { Storage.setValue(KEY_FLIGHT_UNTIL, 0); }
+
+    // 0.1.0.32 bidirectional protection: the watch alarms when it loses the phone. The phone sends
+    // bidi=false only when the owner switched this off (authenticated); absent means ON.
+    function isBidirectional() { return Storage.getValue(KEY_BIDI) != false; }
+
+    function setBidirectionalFrom(data) {
+        if (!(data instanceof Lang.Dictionary)) { return; }
+        var value = data["bidi"];
+        if (value instanceof Lang.Boolean) { Storage.setValue(KEY_BIDI, value); }
+        else { Storage.setValue(KEY_BIDI, true); }
+    }
 
     // 0.1.0.11 advisory early warning: expires by itself and is cleared by any state command.
     function setWarningFor(durationMs, reason) {

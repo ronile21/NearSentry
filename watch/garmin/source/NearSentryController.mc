@@ -221,6 +221,7 @@ class NearSentryController {
 
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
+        NearSentryState.setBidirectionalFrom(data);
         var autoClear = NearSentryState.autoClearFrom(data);
         if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
         _view.setLastCommand(command);
@@ -328,7 +329,7 @@ class NearSentryController {
         reconcileConnection(connected);
 
         if (!NearSentryState.isArmed() || _alarmActive || connected ||
-            NearSentryState.isFlightActive()) {
+            NearSentryState.isFlightActive() || !NearSentryState.isBidirectional()) {
             WatchUi.requestUpdate();
             return;
         }

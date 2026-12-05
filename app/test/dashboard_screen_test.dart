@@ -109,6 +109,8 @@ void main() {
     expect(find.text('Alarm in 13 s'), findsOneWidget);
     expect(find.text('Disarm protection'), findsNothing);
 
+    await tester.ensureVisible(find.byKey(const Key('confirmChallengeButton')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('confirmChallengeButton')));
     await tester.pump();
     expect(calls, <String>['confirmChallenge']);

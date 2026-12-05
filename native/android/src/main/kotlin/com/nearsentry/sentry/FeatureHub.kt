@@ -39,6 +39,19 @@ class FeatureHub(
     private var lastAuthorizedRevision = store.settings().configRevision
     private var lastObservedRevision = lastAuthorizedRevision
 
+    // ---------------------------------------------------------- language (0.1.0.43)
+
+    var language: String = store.blob(LANGUAGE_KEY)?.takeIf { it in LANGUAGES } ?: "system"
+        private set
+
+    /** The UI language is presentation only; it never touches protection. Unknown codes are rejected. */
+    fun setLanguage(code: String): Boolean {
+        if (code !in LANGUAGES) return false
+        language = code
+        store.saveBlob(LANGUAGE_KEY, code)
+        return true
+    }
+
     // ------------------------------------------------------------ journal
 
     fun note(type: String, detail: String) = journal.append(type, detail, epochSeconds())
@@ -205,9 +218,12 @@ class FeatureHub(
         "tamper" to tamper.map { it.toMap() },
         "journalIntact" to journal.verify().ok,
         "transport" to transport.status(),
+        "language" to language,
     )
 
     companion object {
         const val LOCATE_MAX_MS = 60_000L
+        const val LANGUAGE_KEY = "language"
+        val LANGUAGES = setOf("system", "en", "he", "ru", "es", "fr", "de")
     }
 }

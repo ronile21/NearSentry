@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:nearsentry_domain/nearsentry_domain.dart';
 
 import 'app_info.dart';
 import 'controllers/protection_controller.dart';
+import 'l10n/translations.dart';
+import 'l10n/tr.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/diagnostics_screen.dart';
 import 'screens/history_screen.dart';
@@ -25,6 +28,7 @@ class _NearSentryAppState extends State<NearSentryApp> {
   @override
   void initState() {
     super.initState();
+    Translations.table = nearSentryTranslations;
     _controller.initialize();
   }
 
@@ -36,7 +40,35 @@ class _NearSentryAppState extends State<NearSentryApp> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) => _buildApp(context),
+    );
+  }
+
+  /// 0.1.0.43: the owner's language choice lives in the native layer; "system" follows the phone.
+  Locale? _locale() {
+    final code = _controller.snapshot.raw['language']?.toString();
+    if (code == null || code == 'system' || code.isEmpty) return null;
+    return Locale(code);
+  }
+
+  Widget _buildApp(BuildContext context) {
     return MaterialApp(
+      locale: _locale(),
+      supportedLocales: const <Locale>[
+        Locale('en'),
+        Locale('he'),
+        Locale('ru'),
+        Locale('es'),
+        Locale('fr'),
+        Locale('de'),
+      ],
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       title: AppInfo.displayName,
       debugShowCheckedModeBanner: false,
       theme: NearSentryTheme.light(),

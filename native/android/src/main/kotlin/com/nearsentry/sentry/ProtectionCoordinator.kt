@@ -179,6 +179,27 @@ class ProtectionCoordinator(
 
     fun publishSnapshot() {
         eventSink?.invoke(mapOf("type" to "snapshot", "payload" to snapshot()))
+        notifySurfaces()
+    }
+
+    /** 0.1.0.40/0.1.0.41: home-screen widget and Quick Settings tile follow the native state, never the UI. */
+    private var surfaceListener: ((StatusPresentation) -> Unit)? = null
+    private var lastSurface: StatusPresentation? = null
+
+    fun setSurfaceListener(listener: ((StatusPresentation) -> Unit)?) {
+        surfaceListener = listener
+        lastSurface = null
+        notifySurfaces()
+    }
+
+    private fun notifySurfaces() {
+        val listener = surfaceListener ?: return
+        val presentation = StatusPresentation.of(
+            engine.state, degradedReason, hub.tamper.isNotEmpty() || !hub.journal.verify().ok,
+        )
+        if (presentation == lastSurface) return
+        lastSurface = presentation
+        listener(presentation)
     }
 
     fun availableAnchors(): List<Map<String, Any?>> {
@@ -276,7 +297,14 @@ class ProtectionCoordinator(
     fun featuresTouchPhoneLock(values: Map<String, Any?>): Boolean = hub.touchesPhoneLock(values)
 
     fun updateFeatures(values: Map<String, Any?>) {
+        val before = hub.features
         hub.updateFeatures(values)
+        // The watch learns the bidirectional switch from the next state command; send it now.
+        if (before.bidirectional != hub.features.bidirectional && engine.state == NativeProtectionState.PROTECTED &&
+            !store.settings().simulationMode
+        ) {
+            sendWatchCommand("ARMED", requestOpen = false, reason = "features_updated")
+        }
         publishSnapshot()
     }
 
@@ -357,6 +385,12 @@ class ProtectionCoordinator(
         hub.power.reset()
         hub.note("data", "deleted")
         publishSnapshot()
+    }
+
+    fun setLanguage(code: String): Boolean {
+        val ok = hub.setLanguage(code)
+        if (ok) publishSnapshot()
+        return ok
     }
 
     fun setTransportMode(mode: String): Boolean {
@@ -1464,7 +1498,8 @@ class ProtectionCoordinator(
             seq = seq,
             autoClear = engine.autoClearAlarm,
             flightMs = if (command == "FLIGHT") FLIGHT_MAX_SECONDS * 1000L else 0L,
-            warnMs = if (command == "WARN") intelligence.earlyWarning.ttlMs else 0L,
+            warnMs = if (command == "WARN") intelligence.earlyWarning.ttlMs else if (command == "FIND") FIND_WATCH_MS else 0L,
+            bidirectional = hub.features.bidirectional,
         )
         hub.power.watchMessage()
         watch.send(store.anchorId(), hub.transport.sign(payload), requestOpen) { status ->
@@ -1561,6 +1596,7 @@ class ProtectionCoordinator(
 
         /** A declared flight/sleep mode is bounded; afterwards the owner is challenged again. */
         const val FLIGHT_MAX_SECONDS = 24L * 60 * 60
+        const val FIND_WATCH_MS = 8_000L
         const val FLIGHT_MESSAGE = "FLIGHT MODE: separation from the trusted device is NOT monitored"
         const val WATCH_ACK_TIMEOUT_MS = 4_000L
         const val WATCH_MAX_ATTEMPTS = 3

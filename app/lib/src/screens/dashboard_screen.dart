@@ -89,6 +89,7 @@ class DashboardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _PolicyCard(controller: controller),
+        _HealthCard(controller: controller),
         const SizedBox(height: 20),
         if (snapshot.state == ProtectionState.protected) ...[
           OutlinedButton.icon(
@@ -204,6 +205,67 @@ class _PolicyCard extends StatelessWidget {
                 label: tr(context, 'Early warning'),
                 value: '${warning['reason']}',
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 0.1.0.39 unified dashboard: one place that says whether protection is trustworthy right now.
+/// It never shows green while the native layer reports a tamper finding, a broken journal or a
+/// protection state other than PROTECTED (AGENTS.md: fail visibly).
+class _HealthCard extends StatelessWidget {
+  const _HealthCard({required this.controller});
+
+  final ProtectionController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = controller.snapshot;
+    final stage = '${snapshot.raw['stage'] ?? 'none'}';
+    final tamper = snapshot.list('tamper');
+    final journalIntact = snapshot.raw['journalIntact'] != false;
+    final incident = snapshot.section('incident');
+    final problems = <String>[
+      for (final t in tamper) '${t['id']} (${t['severity']})',
+      if (!journalIntact) 'journal_broken',
+    ];
+    final healthy = problems.isEmpty;
+    return Card(
+      key: const Key('healthCard'),
+      color: healthy ? null : Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(healthy
+                  ? Icons.verified_user_outlined
+                  : Icons.report_problem),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  healthy
+                      ? tr(context, 'No tamper findings')
+                      : tr(context, 'Needs attention'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ]),
+            if (stage != 'none')
+              _StatusRow(
+                key: const Key('stageRow'),
+                label: tr(context, 'Alarm stage'),
+                value: stage,
+              ),
+            if (incident.isNotEmpty)
+              _StatusRow(
+                label: tr(context, 'Incident'),
+                value: '${incident['trigger']}',
+              ),
+            for (final p in problems) Text(p, key: Key('problem_$p')),
           ],
         ),
       ),

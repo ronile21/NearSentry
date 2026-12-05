@@ -43,6 +43,7 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
 
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
+        NearSentryState.setBidirectionalFrom(data);
         var autoClear = NearSentryState.autoClearFrom(data);
         if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
 
@@ -106,7 +107,7 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
         }
 
         var connected = System.getDeviceSettings().phoneConnected;
-        if (!connected) {
+        if (!connected && NearSentryState.isBidirectional()) {
             NearSentryState.setAlarmPending(true);
             NearSentryState.setAlarmMuted(false);
             NearSentryState.setAlarmRecoverable(NearSentryState.isAutoClear());

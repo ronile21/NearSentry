@@ -17,6 +17,17 @@ object SentryRuntime {
 
     fun get(context: Context): ProtectionCoordinator = wiring(context).coordinator
 
+    private var surfacesBound = false
+
+    /** Connects the widget and tile to the coordinator once per process. */
+    @Synchronized
+    fun bindSurfaces(context: Context) {
+        if (surfacesBound) return
+        surfacesBound = true
+        val app = context.applicationContext
+        get(app).setSurfaceListener { StatusSurfaces.publish(app, it) }
+    }
+
     /** Doze-capable alarm fired: run a health check and re-arm the alarm. */
     fun onHealthAlarm(context: Context) {
         val wiring = wiring(context)
@@ -50,6 +61,9 @@ object SentryRuntime {
             location = AndroidLocationSource(context),
             phoneLocker = AndroidPhoneLocker(context),
         )
+        // Widget and Quick Settings tile follow the native state from the first moment of the process.
+        coordinator.setSurfaceListener { StatusSurfaces.publish(context, it) }
+        surfacesBound = true
         return Wiring(coordinator, ticker)
     }
 

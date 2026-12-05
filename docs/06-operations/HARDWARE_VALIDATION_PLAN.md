@@ -105,6 +105,47 @@ Record for the Samsung phone and Fenix 7X whether Bluetooth stays on, and whethe
 |---|---|---|
 | HV-UI-01 | Onboarding, setup, dashboard, history, settings, diagnostics, About | Screens render, no overflow on the test phone, grace countdown visible |
 
+### Forward versions 0.1.0.2–0.1.0.47 (ADR-0017/0018) - ALL NOT EXECUTED
+
+Every case below is UNVERIFIED. No claim of device behaviour for these versions may be made until the evidence is recorded here.
+
+| Case | Action | Expected |
+|---|---|---|
+| HV-INT-02a | (0.1.0.2) Arm; walk away/return with the watch; read Diagnostics → Signal | Capability shows `unavailable` unless Garmin exposes RSSI; no distance is displayed. Record the real capability. |
+| HV-INT-03a | (0.1.0.3) Enable reduction; briefly move the watch out of range and back | No alarm when the link flaps within the bound; alarm at grace+extension for a real separation |
+| HV-INT-04a | (0.1.0.4) Separate quickly vs. walk slowly away | Diagnostics shows the assessment; alarm time follows the configured grace |
+| HV-INT-05a | (0.1.0.5) Enable learning; produce several short benign losses; reset learned data | Samples counter increases; reset returns to 0; alarms never become slower than configured |
+| HV-INT-06a | (0.1.0.6) Phone still on a table vs. carried, watch away | Motion state in Diagnostics matches; no effect on the configured grace except shortening via risk |
+| HV-INT-07a | (0.1.0.7) Separate while the phone is moving vs. still | Risk shown with explanation; alarm no later than the configured grace |
+| HV-INT-08a | (0.1.0.8) Change grace/sensitivity from Settings; weaken protection | Strengthening applies at once; weakening asks for fingerprint/PIN; out-of-range impossible |
+| HV-INT-09a | (0.1.0.9) Select profiles, including during a separation | Switch applied after the incident; effective grace shown |
+| HV-INT-10a | (0.1.0.10) Create a time rule and a place rule; cross them | Profile switches with hysteresis; manual choice pauses automation; location denied ⇒ fallback |
+| HV-INT-11a | (0.1.0.11) Weaken the link (walk toward the edge of range) | Watch shows WARNING and a short vibration; no state change; expires by itself |
+| HV-INT-12a | (0.1.0.12) Separate with a 10 s grace | At ~5 s: heads-up + short vibration on phone and watch WARN; siren only at 10 s ± 1 s |
+| HV-INT-13a | (0.1.0.13) Preview effects; run an alarm with flash on | Sound/vibration/flash as configured; flash stops with the alarm; preview refused while armed |
+| HV-INT-14a | (0.1.0.14) Silent mode on; separate with the watch worn; repeat with the watch Bluetooth off | Watch alerts, phone silent; with the watch unreachable the phone sounds |
+| HV-INT-15a | (0.1.0.15) Select Maximum; try to switch profile/disarm | Switch needs fingerprint/PIN; grace per profile |
+| HV-INT-16a | (0.1.0.16) While armed switch notifications off / change the clock | Visible finding within one health tick (≤ 30 s) and degradation as before |
+| HV-INT-17a | (0.1.0.17) Run each STRONG action in the matrix (disarm, weaken, backup export/restore, delete data, phone-lock change) | Each asks for fingerprint/PIN; cancel changes nothing |
+| HV-INT-18a | (0.1.0.18) Grant device admin; enable; trigger an alarm | Screen locks when the alarm starts; revoke the grant ⇒ setting reports not granted; no lock without opt-in |
+| HV-AUTH-T1 | (0.1.0.19) (Only after a watch-side verifier exists) pair, enable SIGN_ONLY then ENFORCE; inject a forged control | Forged/unsigned controls rejected and journaled |
+| HV-AUTH-T2 | (0.1.0.20) As HV-AUTH-T1 with a captured and replayed control | Replay rejected |
+| HV-INT-21a | (0.1.0.21) Run a separation, dismiss, open Security journal | Entries present with integrity passed |
+| HV-INT-32a | (0.1.0.32) Walk away from the phone with only the watch; then switch the setting off and repeat | Watch alarms; with the setting off it shows "Phone-loss alarm OFF" and does not alarm |
+| HV-INT-33a | (0.1.0.33) Press UP on the watch with the phone in a bag | Phone rings loudly; stops on the second press, in the app or after 60 s |
+| HV-INT-34a | (0.1.0.34) Tap "Ring" with the watch nearby, then with the watch app closed | Watch vibrates/beeps; closed app shows the wake request |
+| HV-INT-35a | (0.1.0.35) Enable, separate, open Incidents | Incident shows the last known location and accuracy; nothing recorded when off |
+| HV-INT-36a | (0.1.0.36) Open Incidents with ≥ 2 located incidents | Points plotted, newest highlighted, no network traffic |
+| HV-UI-02 | (0.1.0.39) Open the dashboard in each state | No green/healthy presentation outside PROTECTED without findings |
+| HV-UI-03 | (0.1.0.40) Add the widget; arm, separate, kill the app | Widget follows the state; after process death the age keeps counting |
+| HV-UI-04 | (0.1.0.41) Add the tile; tap while off, while protected, during an alarm | Arms; opens the app; opens the app |
+| HV-WATCH-09 | (0.1.0.42) Review the watch screen in each state on the Fenix 7X | Text fits, nothing overlaps, states unambiguous |
+| HV-UI-05 | (0.1.0.43) Switch each language; check Hebrew RTL layout on the phone | Screens readable, no clipping |
+| HV-INT-44a | (0.1.0.44) Use for a day; open Reliability | Plausible numbers; reset works |
+| HV-BATT-01 | (0.1.0.45) Armed for 8 h; compare battery use with and without the features | Record real drain (not measurable here) |
+| HV-INT-46a | (0.1.0.46) Disable Bluetooth/notifications, open Self check, use Fix | Finding shown with a working Fix button |
+| HV-INT-47a | (0.1.0.47) Export, change settings, restore on the phone (and onto a reinstalled app) | Settings return; wrong passphrase rejected; restore refused while armed |
+
 ## 3. Recording results
 
 For each case add a row to `HARDWARE_VALIDATION.md`: phone, Android, watch, firmware, Garmin Connect version, case id, result (`PASS`/`FAIL`/`N/A`), commit, evidence folder name, notes. A `FAIL` is a defect: open it in the audit ledger, never edit the criteria.

@@ -25,6 +25,18 @@
 - **FR-020** Bluetooth off or airplane mode while protected raises an authenticated "is it you?" challenge (30 s); no answer raises the alarm (ADR-0016).
 - **FR-021** The owner can declare a bounded (24 h), authenticated flight mode; it ends by radio return or explicit action, re-validates the anchor and never silently disarms (ADR-0016).
 
+### Forward requirements (0.1.0.2–0.1.0.47, ADR-0017/0018)
+
+- **FR-022** Evidence (signal, motion, risk) is advisory: it may only shorten the grace; any extension is owner opt-in, bounded (≤ 15 s total) and limited to suspected transient losses at low risk.
+- **FR-023** Every protection parameter is validated natively; weakening needs fingerprint/PIN; profiles never disarm; a maximum profile is locked.
+- **FR-024** An incident has one identity and a forward-only stage; the elevated alert never moves the alarm deadline.
+- **FR-025** Alarm effects are an explicit plan; if nothing perceivable would remain, sound is forced; silent mode is fail-secure.
+- **FR-026** A hash-chained local journal and a tamper observer make undermining visible; neither claims prevention.
+- **FR-027** Find phone/find watch, last known location and the local incident map are local-only conveniences, never alarms.
+- **FR-028** Widget, tile and dashboard never present protection as healthy outside the native PROTECTED state without findings.
+- **FR-029** Configuration backup is encrypted, validated on restore, and excludes journal, incidents and locations.
+- **FR-030** The UI offers English, Hebrew (RTL), Russian, Spanish, French and German for the documented screens.
+
 ## Non-functional requirements
 
 - **NFR-001 Reliability:** detection must survive Flutter UI process recreation.

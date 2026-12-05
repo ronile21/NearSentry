@@ -1,13 +1,15 @@
 name: nearsentry
 description: NearSentry Android anti-loss protection application.
 publish_to: none
-version: 0.1.0+1
+version: 0.1.0+47
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   nearsentry_domain:
     path: ../packages/domain

@@ -69,3 +69,18 @@ ACK matching: confirmed when `epoch == phone epoch` and `seq` lies in `[firstSeq
 ## Not guaranteed
 
 Delivery while the watch app is closed and the phone app is unreachable; Garmin may drop background messages. The watch's own foreground phone-disconnect detection and the five-minute background watchdog (`GARMIN_WATCH_RUNTIME.md`) remain independent of this protocol.
+
+## Forward additions (0.1.0.11, 0.1.0.32–0.1.0.34, 0.1.0.19/20)
+
+Untracked, best-effort phone → watch messages (never in `RELIABLE_COMMANDS`, never awaited, never change armed/alarm state, cleared by any state command):
+
+| Command | Fields | Watch behaviour |
+|---|---|---|
+| `WARN` | `warnMs` (≤ 60 000), `reason` | Stores a bounded warning, short vibration, shows "WARNING: reason". Used for the early warning (0.1.0.11) and the elevated stage (`reason=elevated`, 0.1.0.12). |
+| `FIND` | `warnMs` (8 000) | Vibrates three pulses, beeps, shows "FIND WATCH" (0.1.0.34). Foreground app vibrates; with the app closed only a wake request is issued. |
+
+State commands (`ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP`, `FLIGHT`) may carry `bidi=false` (0.1.0.32) when the owner switched watch-side phone-loss alarms off; absent means ON. The watch stores the latest value and shows "Phone-loss alarm OFF" while armed.
+
+Watch → phone `CONTROL` actions gain `FIND_PHONE` and `FIND_PHONE_STOP` (0.1.0.33). They use the same `wepoch`/`cseq` dedup; the phone rings a dedicated locate sound for ≤ 60 s, never during an ALARM.
+
+Authenticated transport (0.1.0.19/20, phone side only, default OFF): when enabled, messages carry `nonce` (8 random bytes, hex) and `mac` (first 16 bytes of HMAC-SHA256 over the sorted `key=value&…` canonical form without `mac`). Verdicts: `OK`, `MISSING`, `BAD`, `REPLAY`. After one valid MAC from the watch, unsigned inbound messages are rejected in every mode. `ENFORCE` is refused until watch support is recorded. **The watch does not implement MAC creation or checking; no key is transmitted.**

@@ -26,6 +26,7 @@ object WatchProtocol {
         flightMs: Long = 0L,
         warnMs: Long = 0L,
         findMs: Long = 0L,
+        bidirectional: Boolean = true,
     ): Map<String, Any> {
         val payload = mutableMapOf<String, Any>(
             "protocol" to VERSION,
@@ -43,6 +44,8 @@ object WatchProtocol {
         if (warnMs > 0L) payload["warnMs"] = warnMs
         // 0.1.0.34: bounded find-the-watch request (best effort, untracked).
         if (findMs > 0L) payload["warnMs"] = findMs
+        // 0.1.0.32: sent only when the owner (authenticated) switched watch-side phone-loss alarms off.
+        if (!bidirectional) payload["bidi"] = false
         return payload
     }
 

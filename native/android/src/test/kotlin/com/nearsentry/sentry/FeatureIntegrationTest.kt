@@ -288,3 +288,40 @@ class FeatureIntegrationTest {
             .forEach { assertNotNull(it, keys[it]) }
     }
 }
+
+class BidirectionalAndProtocolTest {
+    @Test
+    fun bidiFlagIsOnTheWireOnlyWhenTheOwnerSwitchedItOff() {
+        assertFalse(WatchProtocol.outbound("ARMED", 3000, "r", 1, 1).containsKey("bidi"))
+        assertEquals(false, WatchProtocol.outbound("ARMED", 3000, "r", 1, 1, bidirectional = false)["bidi"])
+    }
+
+    @Test
+    fun findAndWarnAreUntrackedBestEffortCommands() {
+        assertFalse("FIND" in WatchProtocol.RELIABLE_COMMANDS)
+        assertFalse("WARN" in WatchProtocol.RELIABLE_COMMANDS)
+        assertEquals(8_000L, WatchProtocol.outbound("FIND", 3000, "find_watch", 1, 2, findMs = 8_000)["warnMs"])
+    }
+
+    @Test
+    fun switchingBidirectionalOffResendsArmedWithTheFlagAndSwitchingItOnRemovesIt() {
+        val r = Rig()
+        r.armAndProtect()
+        r.coordinator.updateFeatures(mapOf("bidirectional" to false))
+        r.time.runPending()
+        val last = r.watch.sent.last()
+        assertEquals("ARMED", last["command"]); assertEquals(false, last["bidi"])
+        r.coordinator.updateFeatures(mapOf("bidirectional" to true))
+        r.time.runPending()
+        assertFalse(r.watch.sent.last().containsKey("bidi"))
+    }
+
+    @Test
+    fun findWatchPayloadCarriesTheBoundedDuration() {
+        val r = Rig()
+        r.armAndProtect()
+        r.coordinator.findWatch()
+        r.time.runPending()
+        assertEquals(ProtectionCoordinator.FIND_WATCH_MS, (r.watch.sent.last()["warnMs"] as Number).toLong())
+    }
+}

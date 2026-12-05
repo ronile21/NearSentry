@@ -23,3 +23,20 @@ Automated evidence only. "HW" means the requirement also needs real-device evide
 | NFR-007 testability | JVM-only coordinator tests with fakes | — |
 | NFR-003 battery | none possible without hardware | HV-BATT-01 |
 | NFR-008 compatibility | none possible without hardware | compatibility matrix in `HARDWARE_VALIDATION.md` |
+
+## Forward requirements (0.1.0.2–0.1.0.47)
+
+| Requirement | Automated tests | HW |
+|---|---|---|
+| FR-022 advisory evidence only shortens | `LossAndGraceTest`, `RiskAdaptiveMotionTest`, `SignalProcessorTest`, `PolicyIntegrationTest` | HV-INT-02a..07a |
+| FR-023 validated config, profiles, auth on weakening | `ProfilesConfigTest`, `RulesAndWarningTest`, `ControlApiTest`, `AuthorizationMatrixDocTest` | HV-INT-08a..10a, 15a, 17a |
+| FR-024 incident identity and stages | `IncidentLogTest`, `FeaturesAndEffectPlanTest.elevationIsAtHalfTheGraceAndAbsentForShortGraces`, `FeatureIntegrationTest.elevatedStageFiresAtHalfTheGraceAndNeverMovesTheAlarm`, `oneIncidentIdentityCoversGraceAndAlarmThenDismissal` | HV-INT-12a |
+| FR-025 effect plan, silent mode, flash, preview | `FeaturesAndEffectPlanTest`, `FeatureIntegrationTest.silentMode*`, `radioLossAlarmsIgnoreSilentMode`, `flashChannelRunsWithTheAlarmAndStopsWithIt` | HV-INT-13a, 14a |
+| FR-026 journal and tamper | `SecurityJournalTest`, `TamperObserverTest`, `FeatureIntegrationTest.tamperedJournalIsReportedAsATamperFinding` | HV-INT-16a, 21a |
+| FR-027 find/location/map | `FeatureIntegrationTest.watchFindPhone*`, `findWatch*`, `locationIsRecordedOnlyWhenOptedIn`, `BidirectionalAndProtocolTest`, `feature_screens_test` | HV-INT-33a..36a |
+| FR-028 surfaces never overstate | `StatusSurfacesTest`, `dashboard_screen_test` | HV-UI-02..04 |
+| FR-029 backup | `ConfigBackupTest`, `FeatureIntegrationTest.backupRestoreIsRefusedWhileProtectedAndWorksWhenDisarmed` | HV-INT-47a |
+| FR-030 localization | `l10n_test` | HV-UI-05 |
+| 0.1.0.18 phone lock | `FeatureIntegrationTest.phoneLock*` | HV-INT-18a |
+| 0.1.0.19/20 transport auth (phone side) | `TransportAuthTest` | HV-AUTH-T1/T2 (blocked: no watch side) |
+| 0.1.0.44–46 analytics, power, self check | `InsightsTest`, `feature_screens_test` | HV-INT-44a, 46a, HV-BATT-01 |

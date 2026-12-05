@@ -1,0 +1,137 @@
+package com.nearsentry.sentry
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.os.SystemClock
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+import android.widget.RemoteViews
+
+/**
+ * Presentation of the protection state on surfaces that cannot run the app UI (0.1.0.40 widget, 0.1.0.41 tile).
+ *
+ * Rule (AGENTS.md "fail visibly"): "Protected" is shown ONLY for the native state PROTECTED with no tamper
+ * finding and a healthy journal. Every other state is shown as what it is. [trusted] is false whenever the
+ * surface must not look reassuring.
+ */
+data class StatusPresentation(val label: String, val detail: String, val trusted: Boolean, val active: Boolean) {
+    companion object {
+        fun of(state: NativeProtectionState, degradedReason: String?, attention: Boolean): StatusPresentation = when (state) {
+            NativeProtectionState.PROTECTED ->
+                if (attention) StatusPresentation("Protected - check", "Open NearSentry: something needs attention", false, true)
+                else StatusPresentation("Protected", "Watch in range", true, true)
+            NativeProtectionState.DISARMED -> StatusPresentation("Off", "Not protecting", false, false)
+            NativeProtectionState.ARMING -> StatusPresentation("Starting", "Checking the watch", false, true)
+            NativeProtectionState.GRACE -> StatusPresentation("Watch lost", "Alarm is about to start", false, true)
+            NativeProtectionState.ALARM -> StatusPresentation("ALARM", "Open NearSentry to dismiss", false, true)
+            NativeProtectionState.DEGRADED ->
+                StatusPresentation("Not protected", degradedReason?.take(40) ?: "Monitoring degraded", false, true)
+            NativeProtectionState.CHALLENGE -> StatusPresentation("Is it you?", "Authenticate now", false, true)
+            NativeProtectionState.FLIGHT -> StatusPresentation("Flight mode", "Separation is NOT monitored", false, true)
+        }
+    }
+}
+
+internal object StatusSurfaces {
+    @Volatile
+    var last: StatusPresentation? = null
+
+    fun launchIntent(context: Context): PendingIntent? {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return PendingIntent.getActivity(context, 7, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** Called from [SentryRuntime] for every presentation change. */
+    fun publish(context: Context, presentation: StatusPresentation) {
+        last = presentation
+        ProtectionWidget.refreshAll(context, presentation)
+        ProtectionTileService.requestRefresh(context)
+    }
+}
+
+/** 0.1.0.40: status widget. A click opens the app; protection can only be switched off inside the app. */
+class ProtectionWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        // The process may be new (widget refresh after reboot): bind the runtime so the surface follows reality.
+        val coordinator = SentryRuntime.get(context)
+        SentryRuntime.bindSurfaces(context)
+        val presentation = StatusSurfaces.last ?: StatusPresentation.of(coordinator.state(), null, false)
+        for (id in ids) manager.updateAppWidget(id, views(context, presentation))
+    }
+
+    companion object {
+        fun views(context: Context, p: StatusPresentation): RemoteViews {
+            val v = RemoteViews(context.packageName, R.layout.nearsentry_widget)
+            v.setTextViewText(R.id.nearsentry_widget_label, p.label)
+            v.setTextViewText(R.id.nearsentry_widget_detail, p.detail)
+            v.setTextColor(R.id.nearsentry_widget_label, if (p.trusted) Color.parseColor("#1B5E20") else Color.parseColor("#B71C1C"))
+            // Age since the last update, counted by the launcher even if this process is gone: a stale
+            // "Protected" cannot look fresh.
+            v.setChronometer(R.id.nearsentry_widget_age, SystemClock.elapsedRealtime(), null, true)
+            StatusSurfaces.launchIntent(context)?.let { v.setOnClickPendingIntent(R.id.nearsentry_widget_root, it) }
+            return v
+        }
+
+        fun refreshAll(context: Context, p: StatusPresentation) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, ProtectionWidget::class.java))
+            for (id in ids) manager.updateAppWidget(id, views(context, p))
+        }
+    }
+}
+
+/**
+ * 0.1.0.41: Quick Settings tile. Tapping while off ARMS (adds protection, no authentication needed); tapping in
+ * any other state opens the app, because switching protection off or dismissing an alarm needs fingerprint/PIN.
+ */
+class ProtectionTileService : TileService() {
+    override fun onStartListening() {
+        SentryRuntime.bindSurfaces(applicationContext)
+        render(StatusSurfaces.last ?: StatusPresentation.of(SentryRuntime.get(applicationContext).state(), null, false))
+    }
+
+    override fun onClick() {
+        val coordinator = SentryRuntime.get(applicationContext)
+        if (coordinator.state() == NativeProtectionState.DISARMED) {
+            try {
+                coordinator.arm()
+                return
+            } catch (_: Exception) {
+                // Missing prerequisite etc.: fall through and show the app, which explains it.
+            }
+        }
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 8, intent, PendingIntent.FLAG_IMMUTABLE))
+        } else {
+            @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        }
+    }
+
+    private fun render(p: StatusPresentation) {
+        val tile = qsTile ?: return
+        tile.label = "NearSentry"
+        tile.subtitle = p.label
+        tile.state = if (p.active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.icon = Icon.createWithResource(this, android.R.drawable.ic_lock_idle_lock)
+        tile.updateTile()
+    }
+
+    companion object {
+        fun requestRefresh(context: Context) {
+            try {
+                TileService.requestListeningState(context, ComponentName(context, ProtectionTileService::class.java))
+            } catch (_: Exception) {
+                // Tile not added: nothing to refresh.
+            }
+        }
+    }
+}
