@@ -36,7 +36,9 @@ Pass criteria are observable; "telemetry" means the History/Diagnostics screens 
 | HV-LIFE-01 | Arm from phone | ARMING → PROTECTED within 5 s; watch shows ARMED; `watchSync=confirmed` |
 | HV-LIFE-02 | Walk away until Bluetooth drops (or toggle phone Bluetooth briefly < grace) | Brief loss: no alarm, back to PROTECTED. Sustained loss: GRACE then ALARM at grace ± 1 s; phone sound+vibration+full-screen; watch vibration+tone |
 | HV-LIFE-03 | Measure latency: 10 separations, stopwatch from physical disconnect to phone alarm | Record median/p95 vs configured grace |
-| HV-LIFE-04 | Reconnect after ALARM (no authentication) | Alarm effects stop on phone and watch; PROTECTED; watch shows RECOVERED/ARMED (ADR-0014 behaviour) |
+| HV-LIFE-04 | Reconnect after ALARM with `alarmClearPolicy = require_auth` (default) | Alarm keeps sounding on phone; watch does not un-mute; only fingerprint/PIN dismisses (ADR-0016, D-2) |
+| HV-LIFE-04b | Same with `alarmClearPolicy = auto_clear` | Alarm effects stop on phone and watch; PROTECTED; watch shows RECOVERED/ARMED |
+| HV-LIFE-06 | While protected, disable watch Bluetooth / walk away; then (still in GRACE) switch phone Bluetooth off | Immediate ALARM (D-1), not DEGRADED; watch also alarms |
 | HV-LIFE-05 | Swipe the Flutter app away, then separate | Alarm still fires (native runtime independent of UI) |
 
 ### Doze, background, battery (F-01, F-02, FR-004, FR-017)
@@ -58,6 +60,22 @@ Pass criteria are observable; "telemetry" means the History/Diagnostics screens 
 | HV-DEGRADE-04 | Armed → quit Garmin Connect Mobile (force stop) | DEGRADED(`monitor_not_responding` or `connectiq_*`) within ~1 health interval; notification |
 | HV-REBOOT-01 | Armed → reboot phone | After boot: notification "revalidating"; PROTECTED only after anchor seen; if Android blocks the service start the notification asks to open the app |
 
+### Radio loss, challenge and flight mode (ADR-0016, FR-018..FR-021)
+
+Record for the Samsung phone and Fenix 7X whether Bluetooth stays on, and whether the Garmin link survives, when airplane mode is switched on (and whether re-enabling Bluetooth inside airplane mode keeps it). The software cannot assume this.
+
+| ID | Procedure | Pass |
+|---|---|---|
+| HV-RADIO-01 | Protected, anchor present → switch phone Bluetooth off | "Is it you?" screen over the lock screen within 2 s; countdown 30 s |
+| HV-RADIO-02 | Same, answer with fingerprint/PIN | FLIGHT shown on phone and watch; no alarm |
+| HV-RADIO-03 | Same, do nothing (and a second run: cancel the prompt) | Phone ALARM at 30 s ± 1 s; watch alarms once reachable |
+| HV-RADIO-04 | Protected → airplane mode on (record whether BT/watch link stayed up) → answer prompt → sleep 1 h → airplane off | FLIGHT during; after radio returns, ARMING (revalidating) → PROTECTED within 60 s with the watch near; no alarm |
+| HV-RADIO-05 | Declare flight mode from the dashboard (fingerprint/PIN), keep radio on | FLIGHT persists while the anchor is present; link loss does not alarm; no alarm on watch |
+| HV-RADIO-06 | Leave FLIGHT with the watch **away** from the phone | Alarm within 60 s of radio return (revalidation), never a silent disarm |
+| HV-RADIO-07 | In FLIGHT, reboot the phone | Boot restores FLIGHT (not PROTECTED); radio return revalidates |
+| HV-RADIO-08 | FLIGHT for 24 h (or shorten by adjusting the persisted start in a debug build) | New challenge at the limit |
+| HV-RADIO-09 | Put the watch on its charger away from the phone with protection armed | Record what happens (alarm expected: the owner stated charging is done nearby); record whether Connect IQ exposes a charging state |
+
 ### Authentication (F-03, FR-009)
 
 | ID | Procedure | Pass |
@@ -78,6 +96,7 @@ Pass criteria are observable; "telemetry" means the History/Diagnostics screens 
 | HV-WATCH-04 | Phone Diagnostics: Ping, Test alarm, Stop alarm | Watch reacts; test alarm does **not** auto-clear on connect |
 | HV-WATCH-05 | During real ALARM press STOP / touch OFF on watch | Phone stays ALARM; watch shows blocked; MUTE silences watch only |
 | HV-WATCH-06 | Watch app closed (background) while armed: separate | Record: Garmin background behaviour (5-min fallback / Phone Connectivity Alert); no claim of short-grace background alarm |
+| HV-WATCH-08 | Watch in FLIGHT: switch watch/phone link off | Watch shows FLIGHT (yellow) and does not alarm for at most the announced window |
 | HV-WATCH-07 | Watch UX: touch targets, branding, mute/unmute, reconnect screens (v0.0.0.2 scope) | Matches `GARMIN_WATCH_RUNTIME.md` |
 
 ### UI (FR-010)

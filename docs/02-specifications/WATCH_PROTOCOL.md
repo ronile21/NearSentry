@@ -11,9 +11,11 @@ Dictionary with:
 | Key | Type | Meaning |
 |---|---|---|
 | `protocol` | Number | `2` |
-| `command` | String | `ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP` (state commands, tracked), `PING`, `TEST_ALARM` (diagnostic, not tracked) |
+| `command` | String | `ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP`, `FLIGHT` (state commands, tracked), `PING`, `TEST_ALARM` (diagnostic, not tracked) |
 | `graceMs` | Number | grace period, watch clamps to 1000–15000 |
 | `reason` | String | diagnostic reason |
+| `autoClear` | Boolean | phone's `alarmClearPolicy == auto_clear`; the watch may treat a returning phone as recovery only when true (ADR-0016) |
+| `flightMs` | Number | only with `FLIGHT`: bounded window (ms) during which the watch suppresses its own disconnect alarm |
 | `epoch` | Number | persisted per-runtime counter, `max(previous + 1, wall-clock seconds)` |
 | `seq` | Number | counter inside the epoch, starts at 1 |
 
@@ -52,7 +54,7 @@ ACK matching: confirmed when `epoch == phone epoch` and `seq` lies in `[firstSeq
 
 ## Delivery tracking (phone)
 
-- Tracked: `ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP`. A newer tracked command replaces the pending one.
+- Tracked: `ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP`, `FLIGHT`. A newer tracked command replaces the pending one.
 - ACK timeout 4 s; 3 attempts; then `watchSync = unconfirmed` and one fresh attempt per 30 s health tick.
 - `watchSync`: `idle` (nothing tracked) → `pending` → `confirmed` | `unconfirmed`; shown in Diagnostics.
 - While the phone is DISARMED the health tick is stopped, so an unconfirmed `DISARMED` is retried only until attempts are exhausted. Known limitation (documented in the version record); the watch resynchronises on the next phone command or watch START/STOP.

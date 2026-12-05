@@ -97,6 +97,16 @@ class PrerequisiteChecker(
         )
     }
 
+    override fun airplaneModeOn(): Boolean = try {
+        android.provider.Settings.Global.getInt(
+            context.contentResolver,
+            android.provider.Settings.Global.AIRPLANE_MODE_ON,
+            0,
+        ) != 0
+    } catch (_: Exception) {
+        false
+    }
+
     override fun failingRequired(): List<String> =
         snapshot()
             .filter { it["required"] == true && it["ready"] != true }

@@ -8,12 +8,14 @@ class ProtectionStatusCard extends StatelessWidget {
     required this.message,
     required this.anchorName,
     this.graceRemainingMs,
+    this.challengeRemainingMs,
   });
 
   final ProtectionState state;
   final String message;
   final String? anchorName;
   final int? graceRemainingMs;
+  final int? challengeRemainingMs;
 
   IconData get _icon => switch (state) {
         ProtectionState.disarmed => Icons.shield_outlined,
@@ -22,6 +24,8 @@ class ProtectionStatusCard extends StatelessWidget {
         ProtectionState.grace => Icons.timer_outlined,
         ProtectionState.alarm => Icons.notification_important,
         ProtectionState.degraded => Icons.warning_amber,
+        ProtectionState.challenge => Icons.help_outline,
+        ProtectionState.flight => Icons.flight,
       };
 
   String get _title => switch (state) {
@@ -31,14 +35,19 @@ class ProtectionStatusCard extends StatelessWidget {
         ProtectionState.grace => 'Device separation detected',
         ProtectionState.alarm => 'ALARM',
         ProtectionState.degraded => 'Protection degraded',
+        ProtectionState.challenge => 'Is it you?',
+        ProtectionState.flight => 'Flight mode - NOT monitoring',
       };
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final critical =
-        state == ProtectionState.alarm || state == ProtectionState.degraded;
-    final warning = state == ProtectionState.grace;
+    // Challenge, flight and degraded are never shown with the "healthy" colour.
+    final critical = state == ProtectionState.alarm ||
+        state == ProtectionState.degraded ||
+        state == ProtectionState.challenge;
+    final warning =
+        state == ProtectionState.grace || state == ProtectionState.flight;
 
     final background = critical
         ? scheme.errorContainer
@@ -81,6 +90,17 @@ class ProtectionStatusCard extends StatelessWidget {
                 const SizedBox(height: 20),
                 Text(
                   '${(graceRemainingMs! / 1000).clamp(0, 99).toStringAsFixed(1)} s',
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        color: foreground,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ],
+              if (state == ProtectionState.challenge &&
+                  challengeRemainingMs != null) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Alarm in ${(challengeRemainingMs! / 1000).ceil()} s',
                   style: Theme.of(context).textTheme.displaySmall?.copyWith(
                         color: foreground,
                         fontWeight: FontWeight.w800,

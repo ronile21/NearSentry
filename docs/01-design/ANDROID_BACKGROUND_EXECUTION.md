@@ -48,3 +48,7 @@ What Android does **not** guarantee (and NearSentry therefore reports as DEGRADE
 ## Reboot and process death (ADR-0015)
 
 Armed intent survives (`commit()`); a recreated runtime starts DEGRADED; `BOOT_COMPLETED`/`MY_PACKAGE_REPLACED` raise a notification and attempt a revalidating service start; the UI and the health alarm also restart the service. PROTECTED is never shown until a fresh PRESENT observation arrives.
+
+## Radio loss, airplane mode and flight mode (ADR-0016)
+
+`SentryService` registers a receiver for `ACTION_AIRPLANE_MODE_CHANGED` next to the Bluetooth state receiver; the health tick re-checks both, so a missed broadcast cannot leave the runtime in FLIGHT or hide a radio loss. Radio loss while protected shows the full-screen "is it you?" challenge (`ChallengeActivity`, notification id 4104) and holds a wake lock for the 30 s window. FLIGHT, its start time and "radio seen off" are persisted and restored after process death and reboot. Unverified: whether Samsung/One UI keeps Bluetooth alive in airplane mode; whether the activity can launch over the lock screen without the full-screen-intent permission (the notification still sounds).

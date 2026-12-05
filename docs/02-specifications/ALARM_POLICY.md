@@ -23,13 +23,15 @@ A partial wake lock is held through GRACE and ALARM so the grace deadline and al
 
 ## Recovery and dismissal
 
-- real trusted-anchor recovery after a separation alarm stops alarm sound/vibration and returns the runtime to PROTECTED
-- recovery does not DISARM protection; monitoring continues
+- `alarmClearPolicy` (Settings, ADR-0016): `require_auth` (default) keeps the alarm until fingerprint/PIN dismissal even if the anchor returns; `auto_clear` stops sound/vibration and returns the runtime to PROTECTED when the real trusted anchor returns
+- recovery never DISARMs protection; monitoring continues
+- degradation (Bluetooth off, permission lost, service restart, monitor failure) while the anchor is already absent raises ALARM immediately (D-1)
+- Bluetooth off or airplane mode while protected raises an "is it you?" challenge (fingerprint/PIN, 30 s); no answer = ALARM. A confirmed answer enters bounded FLIGHT mode (24 h)
 - manual dismissal requires `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` on API 26–27 and 30+, and `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` on API 28–29 (ADR-0012)
 - every authentication outcome is explicit; the alarm screen shows why dismissal is unavailable (for example no screen lock) and the alarm stays active
 - the alarm screen closes itself when the alarm ends by anchor recovery
 - the watch can never dismiss an alarm: `STOP` during ALARM is refused and `MUTE` only silences the watch (ADR-0011)
-- recovery without authentication is an approved, documented risk (ADR-0014, owner decision D-2)
+- recovery without authentication exists only when the owner selects `auto_clear` (ADR-0016)
 - developer simulation does not introduce an unsecured production dismissal path
 - TEST_ALARM is diagnostic and is not auto-cleared merely because the phone is connected
 

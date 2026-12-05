@@ -50,7 +50,11 @@ sealed interface DismissalOutcome {
  * Runs the authentication prompt that gates alarm dismissal. Every path ends in
  * exactly one [DismissalOutcome]; only [DismissalOutcome.Success] may dismiss.
  */
-class DismissalAuthenticator(private val activity: FragmentActivity) {
+class DismissalAuthenticator(
+    private val activity: FragmentActivity,
+    private val title: String = "Dismiss NearSentry alarm",
+    private val subtitle: String = "Confirm that the phone is back under your control",
+) {
     fun authenticate(onOutcome: (DismissalOutcome) -> Unit) {
         val manager = BiometricManager.from(activity)
         var lastCode = BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED
@@ -83,8 +87,8 @@ class DismissalAuthenticator(private val activity: FragmentActivity) {
             BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
                 .authenticate(
                     BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("Dismiss NearSentry alarm")
-                        .setSubtitle("Confirm that the phone is back under your control")
+                        .setTitle(title)
+                        .setSubtitle(subtitle)
                         .setAllowedAuthenticators(authenticators)
                         .build(),
                 )

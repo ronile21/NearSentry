@@ -9,10 +9,12 @@ void main() {
   const channel = MethodChannel('nearsentry/control');
   var state = 'disarmed';
   String? armError;
+  final calls = <String>[];
 
   setUp(() {
     state = 'disarmed';
     armError = null;
+    calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
@@ -23,7 +25,13 @@ void main() {
             'anchorName': 'Fenix 7X',
             'degradedReason': state == 'degraded' ? 'bluetooth_off' : null,
             'prerequisites': <Object?>[],
+            'challengeRemainingMs': state == 'challenge' ? 12300 : null,
           };
+        case 'declareFlightMode':
+        case 'confirmChallenge':
+        case 'endFlightMode':
+          calls.add(call.method);
+          return true;
         case 'getSettings':
           return <Object?, Object?>{};
         case 'getRecentTelemetry':
@@ -89,5 +97,49 @@ void main() {
     state = 'alarm';
     await pump(tester);
     expect(find.text('Authenticate to dismiss alarm'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a challenge is never presented as healthy and offers confirmation',
+      (tester) async {
+    state = 'challenge';
+    final controller = await pump(tester);
+    expect(find.text('Is it you?'), findsOneWidget);
+    expect(find.text('Protected'), findsNothing);
+    expect(find.text('Alarm in 13 s'), findsOneWidget);
+    expect(find.text('Disarm protection'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('confirmChallengeButton')));
+    await tester.pump();
+    expect(calls, <String>['confirmChallenge']);
+    expect(controller.actionError, isNull);
+  });
+
+  testWidgets('flight mode is shown as not monitoring and can be ended',
+      (tester) async {
+    state = 'flight';
+    await pump(tester);
+    expect(find.text('Flight mode - NOT monitoring'), findsOneWidget);
+    expect(find.text('Protected'), findsNothing);
+    await tester.tap(find.byKey(const Key('endFlightButton')));
+    await tester.pump();
+    expect(calls, <String>['endFlightMode']);
+  });
+
+  testWidgets('flight mode can only be declared while protected',
+      (tester) async {
+    state = 'degraded';
+    await pump(tester);
+    expect(find.byKey(const Key('flightButton')), findsNothing);
+  });
+
+  testWidgets(
+      'declaring flight mode goes through the authenticated bridge call',
+      (tester) async {
+    state = 'protected';
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('flightButton')));
+    await tester.pump();
+    expect(calls, <String>['declareFlightMode']);
   });
 }

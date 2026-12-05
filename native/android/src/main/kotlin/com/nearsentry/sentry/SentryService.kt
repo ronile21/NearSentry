@@ -34,7 +34,11 @@ class SentryService : Service() {
         ContextCompat.registerReceiver(
             this,
             bluetoothReceiver,
-            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            IntentFilter().apply {
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                // Context for radio loss and for leaving flight mode with Bluetooth left on.
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         runtime.onServiceStarted()

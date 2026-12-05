@@ -85,14 +85,7 @@ class ProtectionController extends ChangeNotifier {
   }
 
   Future<void> completeOnboarding() async {
-    settings = AppSettings(
-      onboardingComplete: true,
-      graceSeconds: settings.graceSeconds,
-      soundEnabled: settings.soundEnabled,
-      vibrationEnabled: settings.vibrationEnabled,
-      telemetryRetention: settings.telemetryRetention,
-      simulationMode: settings.simulationMode,
-    );
+    settings = settings.copyWith(onboardingComplete: true);
     await _bridge.updateSettings(settings);
     notifyListeners();
   }
@@ -143,6 +136,23 @@ class ProtectionController extends ChangeNotifier {
         if (dismissed) {
           await refresh();
         }
+      });
+
+  /// Owner declares flight/sleep mode (fingerprint/PIN). Separation is NOT monitored afterwards.
+  Future<void> declareFlightMode() => _guard('Flight mode', () async {
+        await _bridge.declareFlightMode();
+        await refresh();
+      });
+
+  /// Owner answers the "is it you?" challenge (fingerprint/PIN).
+  Future<void> confirmChallenge() => _guard('Confirmation', () async {
+        await _bridge.confirmChallenge();
+        await refresh();
+      });
+
+  Future<void> endFlightMode() => _guard('Ending flight mode', () async {
+        await _bridge.endFlightMode();
+        await refresh();
       });
 
   Future<void> prerequisiteAction(String id) =>

@@ -1,6 +1,6 @@
 # ADR-0014: Alarm Auto-Recovery and Degradation-During-Grace Policy
 
-- Status: Accepted (behaviour preserved); decisions D-1/D-2 open for the owner
+- Status: Accepted (behaviour preserved); decisions D-1/D-2 open for the owner. **D-1/D-2 are resolved and this decision is superseded in part by [ADR-0016](ADR-0016-fail-secure-radio-challenge-and-alarm-clear-policy.md).**
 - Date: 2026-11-26
 - Version: 0.0.2.1
 

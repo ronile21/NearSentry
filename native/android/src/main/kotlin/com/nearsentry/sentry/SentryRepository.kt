@@ -13,7 +13,20 @@ data class SentrySettings(
     val vibrationEnabled: Boolean,
     val telemetryRetention: Int,
     val simulationMode: Boolean,
+    /** D-2 (ADR-0016): see [AlarmClearPolicy]. */
+    val alarmClearPolicy: String = AlarmClearPolicy.REQUIRE_AUTH,
 )
+
+object AlarmClearPolicy {
+    /** An alarm persists until authenticated dismissal, even if the trusted device returns. */
+    const val REQUIRE_AUTH = "require_auth"
+
+    /** The returning trusted device clears a real alarm (0.0.0.1 behaviour). */
+    const val AUTO_CLEAR = "auto_clear"
+
+    fun normalize(value: String?): String =
+        if (value == AUTO_CLEAR) AUTO_CLEAR else REQUIRE_AUTH
+}
 
 data class TelemetryRecord(
     val eventId: String = UUID.randomUUID().toString(),
@@ -65,6 +78,9 @@ class SentryRepository(context: Context) : SentryStore {
         telemetryRetention =
             preferences.getInt("telemetryRetention", 250).coerceIn(50, 1000),
         simulationMode = preferences.getBoolean("simulationMode", false),
+        alarmClearPolicy = AlarmClearPolicy.normalize(
+            preferences.getString("alarmClearPolicy", null),
+        ),
     )
 
     override fun saveSettings(settings: SentrySettings) {
@@ -75,6 +91,7 @@ class SentryRepository(context: Context) : SentryStore {
             .putBoolean("vibrationEnabled", settings.vibrationEnabled)
             .putInt("telemetryRetention", settings.telemetryRetention.coerceIn(50, 1000))
             .putBoolean("simulationMode", settings.simulationMode)
+            .putString("alarmClearPolicy", AlarmClearPolicy.normalize(settings.alarmClearPolicy))
             .putInt("schemaVersion", 1)
             .commit()
         trimTelemetry(settings.telemetryRetention)
@@ -95,6 +112,18 @@ class SentryRepository(context: Context) : SentryStore {
     }
 
     override fun armedIntended(): Boolean = preferences.getBoolean("armedIntended", false)
+
+    override fun flightStartedEpochSeconds(): Long = preferences.getLong("flightStartedEpochSeconds", 0L)
+
+    override fun setFlightStartedEpochSeconds(value: Long) {
+        preferences.edit().putLong("flightStartedEpochSeconds", value).commit()
+    }
+
+    override fun flightRadioSeenOff(): Boolean = preferences.getBoolean("flightRadioSeenOff", false)
+
+    override fun setFlightRadioSeenOff(value: Boolean) {
+        preferences.edit().putBoolean("flightRadioSeenOff", value).commit()
+    }
 
     override fun nextRuntimeGeneration(): Int {
         val next = preferences.getInt("runtimeGeneration", 0) + 1

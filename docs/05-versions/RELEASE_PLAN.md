@@ -48,12 +48,12 @@ A version is *accepted* only after the owner records hardware evidence. Until th
 
 | ID | Decision | Recommendation | Default until decided |
 |---|---|---|---|
-| D-1 | Behaviour when monitoring degrades during GRACE (R-01) | Escalate to ALARM when degradation happens with the anchor already absent (fail-secure) | Current behaviour: DEGRADED + loud notification |
-| D-2 | Whether anchor recovery after a real alarm should clear the alarm without authentication (F-04) | Keep, but add an opt-in "require authentication to clear alarm" setting | Current behaviour preserved |
+| D-1 | Behaviour when monitoring degrades during GRACE (R-01) | Escalate to ALARM when degradation happens with the anchor already absent (fail-secure) | Current behaviour: DEGRADED + loud notification. **Decided and implemented 2026-12-05: fail-secure (ADR-0016).** |
+| D-2 | Whether anchor recovery after a real alarm should clear the alarm without authentication (F-04) | Keep, but add an opt-in "require authentication to clear alarm" setting | Current behaviour preserved. **Decided and implemented 2026-12-05: owner-selectable `alarmClearPolicy`, default `require_auth` (ADR-0016).** |
 | D-3 | Reboot policy (FR-012) | Revalidating auto-resume (implemented) | Implemented as ADR-0015 |
 
 ## Owner-approved forward roadmap (2026-11-27)
 
-- [Detailed forward release plan](FORWARD_RELEASE_PLAN.md): 0.1.0.2–0.1.0.51; 48 approved versions, 0.1.0.48 and 0.1.0.50 rejected. Preserve numbering and separate prospective scope from release history.
-- Final approved target: 0.1.0.51. No future version is represented as implemented or verified by this approval. Complete baseline hardware acceptance and outstanding owner decisions before closing subsequent versions.
+- [Detailed forward release plan](FORWARD_RELEASE_PLAN.md): 0.1.0.2–0.1.0.47 remain approved (34 versions); 0.1.0.48 and 0.1.0.50 were rejected and, on 2026-12-05, 14 more were removed by the owner (other hardware, family protection, distribution). Preserve numbering and separate prospective scope from release history.
+- Final approved target: 0.1.0.47. No future version is represented as implemented or verified by this approval. Complete baseline hardware acceptance and outstanding owner decisions before closing subsequent versions.
 - [Independent implementation specifications for every approved forward version](../02-specifications/forward/README.md), including stable requirement IDs and version-specific acceptance tests.

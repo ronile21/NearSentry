@@ -172,6 +172,8 @@ class NearSentryController {
 
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
+        var autoClear = NearSentryState.autoClearFrom(data);
+        if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
         _view.setLastCommand(command);
 
         // Receiving a phone-app message proves the transport is reachable again.
@@ -182,7 +184,21 @@ class NearSentryController {
             reconcileConnection(true);
         }
 
-        if (command == "ARMED") {
+        if (command == "FLIGHT") {
+            // Planned link loss: stay armed, do not alarm until ARMED/ALARM/DISARMED or expiry.
+            NearSentryState.setArmed(true);
+            NearSentryState.setAlarmPending(false);
+            NearSentryState.setAlarmMuted(false);
+            NearSentryState.setAlarmRecoverable(false);
+            NearSentryState.setFlightFor(NearSentryState.flightMsFrom(data));
+            _view.setArmed(true);
+            _view.setFlight(NearSentryState.isFlightActive());
+            _disconnectedAt = null;
+            stopAlarm(true);
+            NearSentryBackgroundPolicy.sync(true);
+        } else if (command == "ARMED") {
+            NearSentryState.clearFlight();
+            _view.setFlight(false);
             NearSentryState.setArmed(true);
             NearSentryState.setAlarmPending(false);
             NearSentryState.setAlarmMuted(false);
@@ -191,6 +207,8 @@ class NearSentryController {
             stopAlarm(true);
             NearSentryBackgroundPolicy.sync(true);
         } else if (command == "DISARMED" || command == "ALARM_STOP") {
+            NearSentryState.clearFlight();
+            _view.setFlight(false);
             NearSentryState.setArmed(false);
             NearSentryState.setAlarmPending(false);
             NearSentryState.setAlarmMuted(false);
@@ -199,16 +217,21 @@ class NearSentryController {
             stopAlarm(true);
             NearSentryBackgroundPolicy.sync(false);
         } else if (command == "ALARM" || command == "TEST_ALARM") {
+            NearSentryState.clearFlight();
+            _view.setFlight(false);
             NearSentryState.setAlarmPending(true);
-            NearSentryState.setAlarmMuted(false);
+            // A repeated phone ALARM (e.g. "device is back, authenticate on the phone") must not
+            // undo the owner's watch-local MUTE.
+            var firstAlarm = !_alarmActive;
+            if (firstAlarm) { NearSentryState.setAlarmMuted(false); }
             var reason = NearSentryState.reasonFrom(data);
             NearSentryState.setLastReason(
                 reason.length() > 0 ? reason : "phone_alarm"
             );
             startAlarm(
                 NearSentryState.getLastReason(),
-                true,
-                command == "ALARM"
+                firstAlarm,
+                command == "ALARM" && NearSentryState.isAutoClear()
             );
         }
 
@@ -222,8 +245,15 @@ class NearSentryController {
 
     function reconcileConnection(connected) as Void {
         _view.setPhoneConnected(connected);
+        _view.setFlight(NearSentryState.isFlightActive());
 
         if (!NearSentryState.isArmed()) {
+            _disconnectedAt = null;
+            return;
+        }
+
+        if (NearSentryState.isFlightActive() && !_alarmActive) {
+            // Declared flight/sleep mode: link loss is planned and bounded (see NearSentryState).
             _disconnectedAt = null;
             return;
         }
@@ -246,7 +276,8 @@ class NearSentryController {
         var connected = System.getDeviceSettings().phoneConnected;
         reconcileConnection(connected);
 
-        if (!NearSentryState.isArmed() || _alarmActive || connected) {
+        if (!NearSentryState.isArmed() || _alarmActive || connected ||
+            NearSentryState.isFlightActive()) {
             WatchUi.requestUpdate();
             return;
         }
@@ -261,9 +292,13 @@ class NearSentryController {
         if (elapsed >= NearSentryState.getGraceMs()) {
             NearSentryState.setAlarmPending(true);
             NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(true);
+            NearSentryState.setAlarmRecoverable(NearSentryState.isAutoClear());
             NearSentryState.setLastReason("foreground_phone_disconnected");
-            startAlarm("foreground_phone_disconnected", true, true);
+            startAlarm(
+                "foreground_phone_disconnected",
+                true,
+                NearSentryState.isAutoClear()
+            );
         }
 
         WatchUi.requestUpdate();

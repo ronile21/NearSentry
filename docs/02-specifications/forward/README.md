@@ -1,6 +1,6 @@
 # Detailed forward-version specification index
 
-Approved 2026-11-27. This directory contains independent implementation specifications for all 48 approved versions. Each has requirements with stable IDs, component responsibilities, data/state contracts, E2E behavior, failure paths, security/privacy, verification and acceptance gates. These are planned requirements, not evidence of implementation or release. The authoritative approved numbering and common gates are in [FORWARD_RELEASE_PLAN.md](../../05-versions/FORWARD_RELEASE_PLAN.md).
+Approved 2026-11-27. This directory contains independent implementation specifications for all 34 approved versions (14 versions were removed on 2026-12-05, see the plan). Each has requirements with stable IDs, component responsibilities, data/state contracts, E2E behavior, failure paths, security/privacy, verification and acceptance gates. These are planned requirements, not evidence of implementation or release. The authoritative approved numbering and common gates are in [FORWARD_RELEASE_PLAN.md](../../05-versions/FORWARD_RELEASE_PLAN.md).
 
 | Version | Detailed implementation specification | Approval |
 |---|---|---|
@@ -24,23 +24,23 @@ Approved 2026-11-27. This directory contains independent implementation specific
 | 0.1.0.19 | [Authenticated transport design and implementation](v0.1.0.19.md) | APPROVED / PLANNED |
 | 0.1.0.20 | [Impersonation and replay resistance](v0.1.0.20.md) | APPROVED / PLANNED |
 | 0.1.0.21 | [Protected security event journal](v0.1.0.21.md) | APPROVED / PLANNED |
-| 0.1.0.22 | [Fenix model qualification](v0.1.0.22.md) | APPROVED / PLANNED |
-| 0.1.0.23 | [Epix and Enduro qualification](v0.1.0.23.md) | APPROVED / PLANNED |
-| 0.1.0.24 | [Forerunner and Venu qualification](v0.1.0.24.md) | APPROVED / PLANNED |
-| 0.1.0.25 | [Additional Garmin device qualification](v0.1.0.25.md) | APPROVED / PLANNED |
-| 0.1.0.26 | [Wear OS platform integration](v0.1.0.26.md) | APPROVED / PLANNED |
-| 0.1.0.27 | [Samsung Galaxy Watch qualification](v0.1.0.27.md) | APPROVED / PLANNED |
-| 0.1.0.28 | [Pixel Watch qualification](v0.1.0.28.md) | APPROVED / PLANNED |
-| 0.1.0.29 | [BLE proximity anchor integration](v0.1.0.29.md) | APPROVED / PLANNED |
-| 0.1.0.30 | [Multiple trusted anchors](v0.1.0.30.md) | APPROVED / PLANNED |
-| 0.1.0.31 | [Composite anchor policies](v0.1.0.31.md) | APPROVED / PLANNED |
+| 0.1.0.22 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.23 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.24 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.25 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.26 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.27 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.28 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.29 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.30 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.31 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.32 | [Bidirectional protection](v0.1.0.32.md) | APPROVED / PLANNED |
 | 0.1.0.33 | [Find phone from watch](v0.1.0.33.md) | APPROVED / PLANNED |
 | 0.1.0.34 | [Find watch from phone](v0.1.0.34.md) | APPROVED / PLANNED |
 | 0.1.0.35 | [Last known incident location](v0.1.0.35.md) | APPROVED / PLANNED |
 | 0.1.0.36 | [Local incident map](v0.1.0.36.md) | APPROVED / PLANNED |
-| 0.1.0.37 | [Bag and luggage protection](v0.1.0.37.md) | APPROVED / PLANNED |
-| 0.1.0.38 | [Multiple protected assets](v0.1.0.38.md) | APPROVED / PLANNED |
+| 0.1.0.37 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.38 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.39 | [Unified protection dashboard](v0.1.0.39.md) | APPROVED / PLANNED |
 | 0.1.0.40 | [Android home-screen widget](v0.1.0.40.md) | APPROVED / PLANNED |
 | 0.1.0.41 | [Android Quick Settings tile](v0.1.0.41.md) | APPROVED / PLANNED |
@@ -51,8 +51,8 @@ Approved 2026-11-27. This directory contains independent implementation specific
 | 0.1.0.46 | [Self-diagnostics and guided recovery](v0.1.0.46.md) | APPROVED / PLANNED |
 | 0.1.0.47 | [Encrypted local backup and restore](v0.1.0.47.md) | APPROVED / PLANNED |
 | 0.1.0.48 | Cloud contact alerts | REJECTED / DO NOT IMPLEMENT |
-| 0.1.0.49 | [Consent-based local family protection](v0.1.0.49.md) | APPROVED / PLANNED |
+| 0.1.0.49 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.50 | iOS / Apple Watch | REJECTED / DO NOT IMPLEMENT |
-| 0.1.0.51 | [Production hardening and distribution preparation](v0.1.0.51.md) | APPROVED / PLANNED |
+| 0.1.0.51 | removed by owner 2026-12-05 | REMOVED / DO NOT IMPLEMENT |
 
 Do not create implementation tasks for rejected entries. Keep version IDs unchanged. At implementation time, create the corresponding permanent release record under docs/05-versions using the repository template; do not treat these prospective specifications as release evidence.

@@ -54,3 +54,39 @@ function protocolControlSequenceIncreases(logger) {
     Test.assertEqual(b > a, true);
     return true;
 }
+
+(:test)
+function flightWindowIsBoundedAndClearable(logger) {
+    NearSentryState.clearFlight();
+    Test.assertEqual(NearSentryState.isFlightActive(), false);
+
+    // A missing or zero duration must never create an open-ended flight window.
+    NearSentryState.setFlightFor(null);
+    NearSentryState.setFlightFor(0);
+    Test.assertEqual(NearSentryState.isFlightActive(), false);
+
+    NearSentryState.setFlightFor(60000);
+    Test.assertEqual(NearSentryState.isFlightActive(), true);
+
+    NearSentryState.clearFlight();
+    Test.assertEqual(NearSentryState.isFlightActive(), false);
+    return true;
+}
+
+(:test)
+function alarmClearPolicyDefaultsToAuthenticationRequired(logger) {
+    Storage.deleteValue(NearSentryState.KEY_AUTO_CLEAR);
+    Test.assertEqual(NearSentryState.isAutoClear(), false);
+
+    Test.assertEqual(NearSentryState.autoClearFrom({ "autoClear" => true }), true);
+    Test.assertEqual(NearSentryState.autoClearFrom({ "autoClear" => false }), false);
+    // Absent or malformed values must not change the stored policy.
+    Test.assertEqual(NearSentryState.autoClearFrom({ "command" => "ARMED" }), null);
+    Test.assertEqual(NearSentryState.autoClearFrom({ "autoClear" => "yes" }), null);
+
+    NearSentryState.setAutoClear(true);
+    Test.assertEqual(NearSentryState.isAutoClear(), true);
+    NearSentryState.setAutoClear(false);
+    Test.assertEqual(NearSentryState.isAutoClear(), false);
+    return true;
+}

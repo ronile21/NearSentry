@@ -19,11 +19,10 @@ The [detailed forward release plan](../05-versions/FORWARD_RELEASE_PLAN.md) is a
 |---|---|
 | 0.1.0.2–0.1.0.11 | Signal intelligence and adaptive policies |
 | 0.1.0.12–0.1.0.21 | Alarm lifecycle and security |
-| 0.1.0.22–0.1.0.29 | Wearable and BLE compatibility |
-| 0.1.0.30–0.1.0.38 | Multi-anchor and asset protection |
+| 0.1.0.32–0.1.0.36 | Bidirectional protection, find phone/watch, last known location and local incident map |
 | 0.1.0.39–0.1.0.46 | UX, localization and operational reliability |
-| 0.1.0.47–0.1.0.51 | Privacy, family and production readiness |
+| 0.1.0.47 | Encrypted configuration backup |
 
-Explicitly rejected: 0.1.0.48 (cloud contact alerts) and 0.1.0.50 (iOS / Apple Watch). These identifiers remain gaps. Family protection (0.1.0.49) must respect consent and the local-first/no-cloud-alert boundary; external dependencies require separate approval. No unlisted capabilities are authorized.
+Explicitly rejected: 0.1.0.48 (cloud contact alerts) and 0.1.0.50 (iOS / Apple Watch). These identifiers remain gaps. On 2026-12-05 the owner removed all planning for other hardware (other Garmin models, Wear OS, Galaxy Watch, Pixel Watch, BLE tags, multiple anchors/assets, luggage), family protection (0.1.0.49) and production distribution (0.1.0.51); only the owner's Garmin Fenix 7X and Samsung phone are in scope (ADR-0016). Their identifiers also remain reserved gaps. No unlisted capabilities are authorized.
 
 For the full development requirements of every approved version, open the [individual version specifications](../02-specifications/forward/README.md).

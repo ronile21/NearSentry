@@ -25,8 +25,19 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
 
         NearSentryState.setLastCommand(command);
         NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
+        var autoClear = NearSentryState.autoClearFrom(data);
+        if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
 
-        if (command == "ARMED") {
+        if (command == "FLIGHT") {
+            NearSentryState.setArmed(true);
+            NearSentryState.setAlarmPending(false);
+            NearSentryState.setAlarmMuted(false);
+            NearSentryState.setAlarmRecoverable(false);
+            NearSentryState.setFlightFor(NearSentryState.flightMsFrom(data));
+            NearSentryState.setLastReason("phone_flight_mode");
+            NearSentryBackgroundPolicy.sync(true);
+        } else if (command == "ARMED") {
+            NearSentryState.clearFlight();
             NearSentryState.setArmed(true);
             NearSentryState.setAlarmPending(false);
             NearSentryState.setAlarmMuted(false);
@@ -34,6 +45,7 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             NearSentryState.setLastReason("phone_armed");
             NearSentryBackgroundPolicy.sync(true);
         } else if (command == "DISARMED" || command == "ALARM_STOP") {
+            NearSentryState.clearFlight();
             NearSentryState.setArmed(false);
             NearSentryState.setAlarmPending(false);
             NearSentryState.setAlarmMuted(false);
@@ -41,9 +53,12 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             NearSentryState.setLastReason("phone_disarmed");
             NearSentryBackgroundPolicy.sync(false);
         } else if (command == "ALARM" || command == "TEST_ALARM") {
+            NearSentryState.clearFlight();
             NearSentryState.setAlarmPending(true);
             NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(command == "ALARM");
+            NearSentryState.setAlarmRecoverable(
+                command == "ALARM" && NearSentryState.isAutoClear()
+            );
             NearSentryState.setLastReason(
                 NearSentryState.reasonFrom(data).length() > 0
                     ? NearSentryState.reasonFrom(data)
@@ -66,11 +81,17 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             return;
         }
 
+        // Declared flight/sleep mode: the link loss is planned and bounded.
+        if (NearSentryState.isFlightActive()) {
+            Background.exit(null);
+            return;
+        }
+
         var connected = System.getDeviceSettings().phoneConnected;
         if (!connected) {
             NearSentryState.setAlarmPending(true);
             NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(true);
+            NearSentryState.setAlarmRecoverable(NearSentryState.isAutoClear());
             NearSentryState.setLastReason("background_phone_disconnected");
             requestWake("NearSentry: phone disconnected");
             Background.exit({

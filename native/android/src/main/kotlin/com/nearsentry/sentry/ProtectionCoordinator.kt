@@ -36,6 +36,9 @@ class ProtectionCoordinator(
     private val engine = NativeProtectionEngine()
     private val graceTimer = DeadlineTimer(clock, scheduler)
     private val armingTimer = DeadlineTimer(clock, scheduler)
+    private val challengeTimer = DeadlineTimer(clock, scheduler)
+    private var challengeDeadlineMs: Long? = null
+    private var alarmReturnNoted = false
 
     private var eventSink: ((Map<String, Any?>) -> Unit)? = null
     private var serviceHealthy = false
@@ -78,8 +81,13 @@ class ProtectionCoordinator(
             }
         }
         engine.setGraceMs(store.settings().graceSeconds * 1000L)
+        engine.autoClearAlarm = store.settings().alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
         engine.restoreAsDegradedIfArmed(store.armedIntended())
-        if (store.armedIntended()) {
+        if (store.armedIntended() && store.flightStartedEpochSeconds() > 0L) {
+            // The owner declared flight mode before the process died: it stays declared and visible.
+            engine.restoreAsFlight()
+            lastMessage = FLIGHT_MESSAGE
+        } else if (store.armedIntended()) {
             degradedReason = "process_restarted_revalidation_required"
             lastMessage = "Protection runtime requires revalidation after process restart"
         }
@@ -101,6 +109,7 @@ class ProtectionCoordinator(
             "vibrationEnabled" to value.vibrationEnabled,
             "telemetryRetention" to value.telemetryRetention,
             "simulationMode" to value.simulationMode,
+            "alarmClearPolicy" to value.alarmClearPolicy,
         )
     }
 
@@ -128,6 +137,13 @@ class ProtectionCoordinator(
             "message" to lastMessage,
             "degradedReason" to degradedReason,
             "graceRemainingMs" to remaining,
+            "challengeRemainingMs" to challengeDeadlineMs?.let {
+                (it - clock.elapsedMs()).coerceAtLeast(0)
+            },
+            "flightStartedEpochSeconds" to
+                store.flightStartedEpochSeconds().takeIf { it > 0L },
+            "airplaneMode" to prerequisites.airplaneModeOn(),
+            "alarmClearPolicy" to store.settings().alarmClearPolicy,
             "prerequisites" to prerequisites.snapshot(),
         )
     }
@@ -168,8 +184,12 @@ class ProtectionCoordinator(
                     ?: current.telemetryRetention,
             simulationMode =
                 values["simulationMode"] as? Boolean ?: current.simulationMode,
+            alarmClearPolicy = AlarmClearPolicy.normalize(
+                values["alarmClearPolicy"] as? String ?: current.alarmClearPolicy,
+            ),
         )
         store.saveSettings(updated)
+        engine.autoClearAlarm = updated.alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
         // Never mutate the timing of a grace period that is already running.
         if (engine.state != NativeProtectionState.GRACE) {
             engine.setGraceMs(store.settings().graceSeconds * 1000L)
@@ -235,6 +255,9 @@ class ProtectionCoordinator(
         if (engine.state == NativeProtectionState.ALARM) {
             throw IllegalStateException("Active alarms require authenticated dismissal")
         }
+        if (engine.state == NativeProtectionState.CHALLENGE) {
+            throw IllegalStateException("Confirm it is you first: authenticate on the phone")
+        }
         transition(
             NativeEngineEvent(NativeEventType.DISARM, clock.elapsedMs()),
             "disarm",
@@ -253,10 +276,53 @@ class ProtectionCoordinator(
         shutDownProtection("Alarm dismissed after authentication")
     }
 
+    /**
+     * The owner authenticated (fingerprint/PIN, verified by the caller) and declares flight/sleep
+     * mode. Allowed only from PROTECTED so that no separation can already be pending (ADR-0016).
+     */
+    fun declareFlightMode() {
+        if (engine.state != NativeProtectionState.PROTECTED) {
+            throw IllegalStateException(
+                "Flight mode can only be declared while protection is active (PROTECTED)",
+            )
+        }
+        transition(
+            NativeEngineEvent(NativeEventType.DECLARE_FLIGHT, clock.elapsedMs()),
+            "declare_flight",
+            "owner_authenticated",
+        )
+    }
+
+    /** The owner answered the "is it you?" challenge with a successful authentication. */
+    fun confirmChallenge() {
+        if (engine.state != NativeProtectionState.CHALLENGE) return
+        transition(
+            NativeEngineEvent(NativeEventType.CHALLENGE_CONFIRMED, clock.elapsedMs()),
+            "challenge_confirmed",
+            "owner_authenticated",
+        )
+    }
+
+    /** The owner ends flight mode (more protection, so no authentication is needed). */
+    fun endFlightMode() {
+        if (engine.state != NativeProtectionState.FLIGHT) return
+        transition(
+            NativeEngineEvent(NativeEventType.RADIO_ON, clock.elapsedMs()),
+            "end_flight_mode",
+            "user",
+        )
+        startMonitoringIfArmed()
+    }
+
     private fun shutDownProtection(message: String) {
         store.setArmedIntended(false)
+        store.setFlightStartedEpochSeconds(0L)
+        store.setFlightRadioSeenOff(false)
         graceTimer.cancel()
         armingTimer.cancel()
+        challengeTimer.cancel()
+        challengeDeadlineMs = null
+        notifier.clearChallenge()
         stopCountdown()
         ticker.stop()
         wakeLock.release()
@@ -295,9 +361,16 @@ class ProtectionCoordinator(
 
     fun startMonitoringIfArmed() {
         if (!store.armedIntended()) return
+        if (engine.state == NativeProtectionState.FLIGHT ||
+            engine.state == NativeProtectionState.CHALLENGE
+        ) {
+            // Monitoring is intentionally suspended (declared flight) or the owner is being verified.
+            publishSnapshot()
+            return
+        }
         val failing = prerequisites.failingRequired()
         if (failing.isNotEmpty()) {
-            degrade("required_prerequisite_lost:${failing.joinToString(",")}", "android")
+            handleFailingPrerequisites(failing, "android")
             return
         }
         ensureHealthTicker()
@@ -324,6 +397,18 @@ class ProtectionCoordinator(
     /** Called after device reboot or app update. Never claims PROTECTED without revalidation. */
     fun onBootCompleted() {
         if (!store.armedIntended()) return
+        if (store.flightStartedEpochSeconds() > 0L) {
+            engine.restoreAsFlight()
+            lastMessage = FLIGHT_MESSAGE
+            notifier.showStatus(NativeProtectionState.FLIGHT, lastMessage)
+            try {
+                host.startMonitoringService()
+            } catch (_: Exception) {
+                // Flight mode needs no live monitoring; the owner sees FLIGHT MODE on the next open.
+            }
+            publishSnapshot()
+            return
+        }
         engine.restoreAsDegradedIfArmed(true)
         degradedReason = "device_restarted_revalidation_required"
         lastMessage = "Device restarted: revalidating protection"
@@ -350,7 +435,7 @@ class ProtectionCoordinator(
         publishSnapshot()
     }
 
-    /** Bluetooth/permission/notification state changed. */
+    /** Bluetooth/airplane/permission/notification state changed. */
     fun onPrerequisitesChanged() {
         if (!store.armedIntended()) return
         val failing = prerequisites.failingRequired()
@@ -358,15 +443,61 @@ class ProtectionCoordinator(
             NativeProtectionState.ARMING,
             NativeProtectionState.PROTECTED,
             NativeProtectionState.GRACE,
-            -> if (failing.isNotEmpty()) {
-                degrade("required_prerequisite_lost:${failing.joinToString(",")}", "android")
-            }
+            -> if (failing.isNotEmpty()) handleFailingPrerequisites(failing, "android")
+
+            NativeProtectionState.FLIGHT -> onFlightPrerequisitesChanged(failing)
 
             NativeProtectionState.DEGRADED -> if (failing.isEmpty()) {
                 startMonitoringIfArmed()
             }
 
             else -> Unit
+        }
+    }
+
+    /**
+     * Lost Bluetooth is not a plain "degradation": it is exactly what airplane mode or a thief
+     * switching the radio off looks like. It raises the "is it you?" challenge (ADR-0016). Any
+     * other missing prerequisite stays a visible degradation (and, during GRACE, an alarm: D-1).
+     */
+    private fun handleFailingPrerequisites(failing: List<String>, source: String) {
+        val others = failing.filter { it != RADIO_PREREQUISITE }
+        if (others.isNotEmpty()) {
+            degrade("required_prerequisite_lost:${failing.joinToString(",")}", source)
+            return
+        }
+        if (failing.contains(RADIO_PREREQUISITE)) raiseRadioLoss(source)
+    }
+
+    private fun raiseRadioLoss(source: String) {
+        val cause = if (prerequisites.airplaneModeOn()) "airplane_mode" else "bluetooth_disabled"
+        transition(
+            NativeEngineEvent(NativeEventType.RADIO_OFF, clock.elapsedMs(), "radio_off:$cause"),
+            "radio_off",
+            source,
+        )
+    }
+
+    private fun radioIsOff(failing: List<String>) =
+        failing.contains(RADIO_PREREQUISITE) || prerequisites.airplaneModeOn()
+
+    private fun onFlightPrerequisitesChanged(failing: List<String>) {
+        if (radioIsOff(failing)) {
+            // Includes Bluetooth switched on inside airplane mode (earbuds): that does not end
+            // the owner's declaration.
+            if (!store.flightRadioSeenOff()) store.setFlightRadioSeenOff(true)
+            return
+        }
+        // The radio is back and airplane mode is off. Only counts as "landed" if the radio was
+        // actually seen off first; a declaration made while still connected must persist until
+        // the owner really switches the radio off (and back on).
+        if (store.flightRadioSeenOff()) {
+            transition(
+                NativeEngineEvent(NativeEventType.RADIO_ON, clock.elapsedMs()),
+                "radio_on",
+                "android",
+            )
+            startMonitoringIfArmed()
         }
     }
 
@@ -379,6 +510,8 @@ class ProtectionCoordinator(
             NativeProtectionState.DISARMED -> Unit
             NativeProtectionState.ALARM -> wakeLock.acquire(ALARM_WAKE_HOLD_MS)
             NativeProtectionState.DEGRADED -> selfHeal()
+            NativeProtectionState.CHALLENGE -> wakeLock.acquire(CHALLENGE_MS + WAKE_MARGIN_MS)
+            NativeProtectionState.FLIGHT -> verifyFlight()
             NativeProtectionState.ARMING,
             NativeProtectionState.PROTECTED,
             NativeProtectionState.GRACE,
@@ -386,10 +519,24 @@ class ProtectionCoordinator(
         }
     }
 
+    private fun verifyFlight() {
+        val startedAt = store.flightStartedEpochSeconds()
+        if (startedAt > 0L && epochSeconds() - startedAt >= FLIGHT_MAX_SECONDS) {
+            transition(
+                NativeEngineEvent(NativeEventType.FLIGHT_EXPIRED, clock.elapsedMs()),
+                "flight_expired",
+                "health_check",
+            )
+            return
+        }
+        // A missed broadcast must not leave the owner in flight mode after landing.
+        onFlightPrerequisitesChanged(prerequisites.failingRequired())
+    }
+
     private fun verifyHealth() {
         val failing = prerequisites.failingRequired()
         if (failing.isNotEmpty()) {
-            degrade("required_prerequisite_lost:${failing.joinToString(",")}", "health_check")
+            handleFailingPrerequisites(failing, "health_check")
             return
         }
         if (!serviceHealthy) {
@@ -445,6 +592,12 @@ class ProtectionCoordinator(
                 }
             }
             "degraded" -> degrade("simulated_monitor_degraded", "developer_simulator")
+            "radioOff" -> raiseRadioLoss("developer_simulator")
+            "radioOn" -> transition(
+                NativeEngineEvent(NativeEventType.RADIO_ON, clock.elapsedMs()),
+                "radio_on",
+                "developer_simulator",
+            )
             "alarm" -> {
                 if (engine.state == NativeProtectionState.PROTECTED) {
                     handleObservation(simulated(id, AnchorStatus.ABSENT, action))
@@ -509,17 +662,21 @@ class ProtectionCoordinator(
                     observation.source,
                     observation,
                 )
+                noteAlarmPersistsIfAnchorReturned(observation.source)
             }
 
-            AnchorStatus.ABSENT -> transition(
-                NativeEngineEvent(
-                    NativeEventType.ANCHOR_ABSENT,
-                    observation.monotonicTimestampMs,
-                ),
-                "anchor_absent",
-                observation.source,
-                observation,
-            )
+            AnchorStatus.ABSENT -> {
+                alarmReturnNoted = false
+                transition(
+                    NativeEngineEvent(
+                        NativeEventType.ANCHOR_ABSENT,
+                        observation.monotonicTimestampMs,
+                    ),
+                    "anchor_absent",
+                    observation.source,
+                    observation,
+                )
+            }
 
             AnchorStatus.UNKNOWN ->
                 degrade(observation.diagnosticReason, observation.source, observation)
@@ -559,6 +716,9 @@ class ProtectionCoordinator(
             NativeProtectionState.ALARM -> "Separation alarm is active"
             NativeProtectionState.DEGRADED ->
                 "Monitoring cannot currently produce a trustworthy signal (${result.reason})"
+            NativeProtectionState.CHALLENGE ->
+                "Bluetooth or airplane mode changed: authenticate or the alarm will sound"
+            NativeProtectionState.FLIGHT -> FLIGHT_MESSAGE
         }
 
         store.appendTelemetry(
@@ -605,8 +765,23 @@ class ProtectionCoordinator(
 
         if (result.current == NativeProtectionState.ARMING) {
             if (result.previous != NativeProtectionState.ARMING) {
-                armingTimer.start(clock.elapsedMs() + ARMING_TIMEOUT_MS) {
-                    if (engine.state == NativeProtectionState.ARMING) {
+                // A fresh observation is required; do not trust a stale one from before.
+                lastAnchorStatus = "unknown"
+                val revalidating = engine.revalidating
+                val window = if (revalidating) REVALIDATION_MS else ARMING_TIMEOUT_MS
+                armingTimer.start(clock.elapsedMs() + window) {
+                    if (engine.state != NativeProtectionState.ARMING) return@start
+                    if (engine.revalidating && lastAnchorStatus == "absent") {
+                        // The anchor never came back: fail secure instead of degrading silently.
+                        transition(
+                            NativeEngineEvent(
+                                NativeEventType.REVALIDATION_EXPIRED,
+                                clock.elapsedMs(),
+                            ),
+                            "revalidation_expired",
+                            "arming_timer",
+                        )
+                    } else {
                         degrade("arming_validation_timeout", "arming_timer")
                     }
                 }
@@ -615,12 +790,39 @@ class ProtectionCoordinator(
             armingTimer.cancel()
         }
 
+        if (result.current == NativeProtectionState.CHALLENGE) {
+            if (result.previous != NativeProtectionState.CHALLENGE) {
+                val deadline = clock.elapsedMs() + CHALLENGE_MS
+                challengeDeadlineMs = deadline
+                wakeLock.acquire(CHALLENGE_MS + WAKE_MARGIN_MS)
+                challengeTimer.start(deadline) { onChallengeDeadlineReached() }
+                notifier.showChallenge(CHALLENGE_MS)
+            }
+        } else if (result.previous == NativeProtectionState.CHALLENGE) {
+            challengeTimer.cancel()
+            challengeDeadlineMs = null
+            notifier.clearChallenge()
+        }
+
+        if (result.current == NativeProtectionState.FLIGHT &&
+            result.previous != NativeProtectionState.FLIGHT
+        ) {
+            store.setFlightStartedEpochSeconds(epochSeconds())
+            store.setFlightRadioSeenOff(radioIsOff(prerequisites.failingRequired()))
+        } else if (result.previous == NativeProtectionState.FLIGHT &&
+            result.current != NativeProtectionState.FLIGHT
+        ) {
+            store.setFlightStartedEpochSeconds(0L)
+            store.setFlightRadioSeenOff(false)
+        }
+        if (result.current == NativeProtectionState.ALARM) alarmReturnNoted = false
+
         when (result.current) {
             NativeProtectionState.ALARM -> {
                 wakeLock.acquire(ALARM_WAKE_HOLD_MS)
                 alarm.start(store.settings())
             }
-            NativeProtectionState.GRACE -> Unit
+            NativeProtectionState.GRACE, NativeProtectionState.CHALLENGE -> Unit
             else -> {
                 wakeLock.release()
                 if (result.previous == NativeProtectionState.ALARM) alarm.stop()
@@ -659,6 +861,10 @@ class ProtectionCoordinator(
             NativeProtectionState.ALARM ->
                 sendWatchCommand("ALARM", requestOpen = true, reason = result.reason)
 
+            // The watch must not alarm on the planned link loss of a declared flight (ADR-0016).
+            NativeProtectionState.FLIGHT ->
+                sendWatchCommand("FLIGHT", requestOpen = false, reason = result.reason)
+
             NativeProtectionState.DISARMED -> {
                 val command =
                     if (result.previous == NativeProtectionState.ALARM) "ALARM_STOP" else "DISARMED"
@@ -667,6 +873,26 @@ class ProtectionCoordinator(
 
             else -> Unit
         }
+    }
+
+    private fun onChallengeDeadlineReached() {
+        if (engine.state != NativeProtectionState.CHALLENGE) return
+        transition(
+            NativeEngineEvent(NativeEventType.CHALLENGE_EXPIRED, clock.elapsedMs()),
+            "challenge_expired",
+            "monotonic_timer",
+        )
+    }
+
+    /**
+     * D-2: with the default policy the returning trusted device does not clear a real alarm.
+     * Record it once per separation and keep the watch mirroring the alarm.
+     */
+    private fun noteAlarmPersistsIfAnchorReturned(source: String) {
+        if (engine.state != NativeProtectionState.ALARM || engine.autoClearAlarm || alarmReturnNoted) return
+        alarmReturnNoted = true
+        recordNote("alarm_persists_anchor_returned", "authentication_required_to_dismiss", source)
+        sendWatchCommand("ALARM", requestOpen = true, reason = "anchor_returned_authentication_required")
     }
 
     private fun onGraceDeadlineReached() {
@@ -787,7 +1013,7 @@ class ProtectionCoordinator(
         }
     }
 
-    private fun recordNote(trigger: String, detail: String) {
+    private fun recordNote(trigger: String, detail: String, source: String = "watch_control") {
         val state = engine.state.name.lowercase()
         store.appendTelemetry(
             TelemetryRecord(
@@ -796,7 +1022,7 @@ class ProtectionCoordinator(
                 previousState = state,
                 nextState = state,
                 trigger = trigger,
-                source = "watch_control",
+                source = source,
                 detail = detail,
                 anchorId = store.anchorId(),
                 rssi = null,
@@ -860,6 +1086,8 @@ class ProtectionCoordinator(
             reason = reason,
             epoch = watchEpoch,
             seq = seq,
+            autoClear = engine.autoClearAlarm,
+            flightMs = if (command == "FLIGHT") FLIGHT_MAX_SECONDS * 1000L else 0L,
         )
         watch.send(store.anchorId(), payload, requestOpen) { status ->
             scheduler.postDelayed(0) {
@@ -941,6 +1169,18 @@ class ProtectionCoordinator(
     )
 
     companion object {
+        /** The only required prerequisite whose loss is treated as a radio loss (airplane mode, Bluetooth off). */
+        const val RADIO_PREREQUISITE = "bluetoothEnabled"
+
+        /** Time the owner has to authenticate after radio loss (ADR-0016). */
+        const val CHALLENGE_MS = 30_000L
+
+        /** Window to see the anchor again after leaving flight mode or recovering from DEGRADED. */
+        const val REVALIDATION_MS = 60_000L
+
+        /** A declared flight/sleep mode is bounded; afterwards the owner is challenged again. */
+        const val FLIGHT_MAX_SECONDS = 24L * 60 * 60
+        const val FLIGHT_MESSAGE = "FLIGHT MODE: separation from the trusted device is NOT monitored"
         const val WATCH_ACK_TIMEOUT_MS = 4_000L
         const val WATCH_MAX_ATTEMPTS = 3
         const val ARMING_TIMEOUT_MS = 20_000L

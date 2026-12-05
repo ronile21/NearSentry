@@ -20,6 +20,10 @@
 - **FR-015** Phone→watch state delivery is ordered and acknowledged (ADR-0013); a delayed or duplicated message never overrides a newer one, and an unconfirmed state is visible (`watchSync`).
 - **FR-016** Watch-originated controls cannot dismiss an active alarm and cannot be replayed (ADR-0011).
 - **FR-017** Grace deadlines and alarm effects are enforced in the monotonic clock domain while the CPU is held awake (ADR-0009).
+- **FR-018** (D-1) Loss of monitoring while the anchor is already absent raises ALARM at once; degradation never discards a pending separation alarm (ADR-0016).
+- **FR-019** (D-2) Whether a returning anchor clears a real alarm is an owner setting (`alarmClearPolicy`); the default requires fingerprint/PIN (ADR-0016).
+- **FR-020** Bluetooth off or airplane mode while protected raises an authenticated "is it you?" challenge (30 s); no answer raises the alarm (ADR-0016).
+- **FR-021** The owner can declare a bounded (24 h), authenticated flight mode; it ends by radio return or explicit action, re-validates the anchor and never silently disarms (ADR-0016).
 
 ## Non-functional requirements
 

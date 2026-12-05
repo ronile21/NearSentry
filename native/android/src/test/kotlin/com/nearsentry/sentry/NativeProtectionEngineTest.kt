@@ -34,8 +34,23 @@ class NativeProtectionEngineTest {
     }
 
     @Test
-    fun recoveryAfterAlarmReturnsToProtected() {
+    fun recoveryAfterAlarmDoesNotClearItByDefault() {
         val engine = NativeProtectionEngine(1_000)
+        engine.apply(NativeEngineEvent(NativeEventType.ARM, 0))
+        engine.apply(NativeEngineEvent(NativeEventType.ANCHOR_PRESENT, 1))
+        engine.apply(NativeEngineEvent(NativeEventType.ANCHOR_ABSENT, 2))
+        engine.apply(NativeEngineEvent(NativeEventType.GRACE_EXPIRED, 1_002))
+
+        val returned = engine.apply(NativeEngineEvent(NativeEventType.ANCHOR_PRESENT, 2_000))
+
+        assertEquals(NativeProtectionState.ALARM, returned.current)
+        assertEquals(false, returned.accepted)
+        assertEquals("alarm_persists_authentication_required", returned.reason)
+    }
+
+    @Test
+    fun recoveryAfterAlarmReturnsToProtectedWhenAutoClearIsEnabled() {
+        val engine = NativeProtectionEngine(1_000, autoClearAlarm = true)
         engine.apply(NativeEngineEvent(NativeEventType.ARM, 0))
         engine.apply(NativeEngineEvent(NativeEventType.ANCHOR_PRESENT, 1))
         engine.apply(NativeEngineEvent(NativeEventType.ANCHOR_ABSENT, 2))

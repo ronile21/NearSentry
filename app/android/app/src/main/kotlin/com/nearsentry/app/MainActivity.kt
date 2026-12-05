@@ -69,6 +69,22 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "requestAuthenticatedDismissal" -> authenticateDismissal(result)
+                    "declareFlightMode" -> authenticateThen(
+                        result,
+                        required = NativeProtectionState.PROTECTED,
+                        title = "Declare flight / sleep mode",
+                        subtitle = "NearSentry will NOT monitor separation until you end it",
+                    ) { runtime.declareFlightMode() }
+                    "confirmChallenge" -> authenticateThen(
+                        result,
+                        required = NativeProtectionState.CHALLENGE,
+                        title = "Confirm it is you",
+                        subtitle = "NearSentry will switch to flight mode (separation is not monitored)",
+                    ) { runtime.confirmChallenge() }
+                    "endFlightMode" -> {
+                        runtime.endFlightMode()
+                        result.success(null)
+                    }
                     "updateSettings" -> {
                         @Suppress("UNCHECKED_CAST")
                         runtime.updateSettings(call.arguments as? Map<String, Any?> ?: emptyMap())
@@ -119,6 +135,38 @@ class MainActivity : FlutterFragmentActivity() {
                 DismissalOutcome.Success -> {
                     runtime.authenticatedDismissal()
                     result.success(true)
+                }
+                DismissalOutcome.Cancelled -> result.success(false)
+                is DismissalOutcome.Failed ->
+                    result.error("AUTH_FAILED", outcome.message, null)
+                is DismissalOutcome.Unavailable ->
+                    result.error("AUTH_UNAVAILABLE", outcome.message, null)
+            }
+        }
+    }
+
+    /**
+     * Runs [action] only after a successful fingerprint/PIN prompt and only while the runtime is in
+     * the [required] state (so a stale UI can never trigger it). Cancel returns false.
+     */
+    private fun authenticateThen(
+        result: MethodChannel.Result,
+        required: NativeProtectionState,
+        title: String,
+        subtitle: String,
+        action: () -> Unit,
+    ) {
+        if (runtime.state() != required) {
+            result.success(false)
+            return
+        }
+        DismissalAuthenticator(this, title, subtitle).authenticate { outcome ->
+            when (outcome) {
+                DismissalOutcome.Success -> try {
+                    action()
+                    result.success(true)
+                } catch (error: Exception) {
+                    result.error("NEARSENTRY_ERROR", error.message, null)
                 }
                 DismissalOutcome.Cancelled -> result.success(false)
                 is DismissalOutcome.Failed ->

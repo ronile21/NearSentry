@@ -36,3 +36,15 @@ For the owner's V2 work `v0.0.0.2` is the authoritative branch. The consolidated
 ## Engineering-session exception (ADR-0008)
 
 Automated engineering sessions may be restricted to a tooling-created branch (for example `claude/<name>`) and cannot create tags or version branches. Work from such a session lands on that branch, grouped by version in the version record's commit map. The owner cuts version branches/tags from those commits and performs closure with `close-version`. This exception does not allow writes to `master`, `develop` or a released version branch.
+
+## Owner decision 2026-12-05: two long-lived branches only
+
+The owner wants only `develop` and `master`; version branches are short-lived and removed after closure. Consolidation (merging the `v0.0.0.2` / `0.1.0.1` work into `develop`, then releasing to `master`, and deleting the other branches) is a human action. Engineering sessions restricted to a tooling-created branch do not perform it. Suggested sequence for the owner:
+
+```bash
+git fetch --all --prune
+git checkout develop && git merge --no-ff claude/blissful-cannon-jyzq97
+git checkout master && git merge --no-ff develop && git tag v0.1.0.1   # only after hardware acceptance
+```
+
+Delete the superseded branches only after checking `git branch -r --merged develop`.

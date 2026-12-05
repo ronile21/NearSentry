@@ -24,13 +24,21 @@ class StateMachineConformanceTest {
         "runtime_recovered" -> NativeEventType.RUNTIME_RECOVERED
         "authenticated_dismissal" -> NativeEventType.AUTHENTICATED_DISMISSAL
         "service_restarted" -> NativeEventType.SERVICE_RESTARTED
+        "radio_off" -> NativeEventType.RADIO_OFF
+        "radio_on" -> NativeEventType.RADIO_ON
+        "challenge_confirmed" -> NativeEventType.CHALLENGE_CONFIRMED
+        "challenge_expired" -> NativeEventType.CHALLENGE_EXPIRED
+        "declare_flight" -> NativeEventType.DECLARE_FLIGHT
+        "revalidation_expired" -> NativeEventType.REVALIDATION_EXPIRED
+        "flight_expired" -> NativeEventType.FLIGHT_EXPIRED
         else -> error("unknown event $name")
     }
 
     private fun setupTime(name: String) = when (name) {
         "arm" -> 0L
         "anchor_present" -> 1L
-        "anchor_absent", "degraded" -> 100L
+        "anchor_absent", "degraded", "radio_off", "declare_flight" -> 100L
+        "runtime_recovered" -> 200L
         "grace_expired_due" -> 3_100L
         else -> error("unknown setup event $name")
     }
@@ -44,11 +52,14 @@ class StateMachineConformanceTest {
     @Test
     fun everyVectorHolds() {
         val vectors = doc.getJSONArray("vectors")
-        assertEquals(60, vectors.length())
+        assertEquals(9 * 17 + 2, vectors.length())
         val failures = mutableListOf<String>()
         for (index in 0 until vectors.length()) {
             val vector = vectors.getJSONObject(index)
-            val engine = NativeProtectionEngine(doc.getLong("gracePeriodMs"))
+            val engine = NativeProtectionEngine(
+                doc.getLong("gracePeriodMs"),
+                autoClearAlarm = vector.optString("policy") == "auto_clear",
+            )
             val setup = vector.getJSONArray("setup")
             for (step in 0 until setup.length()) {
                 val name = setup.getString(step)
@@ -61,7 +72,8 @@ class StateMachineConformanceTest {
             }
             val name = vector.getString("event")
             val result = engine.apply(NativeEngineEvent(type(name), testTime(name), "vector"))
-            val label = "$from + $name"
+            val label = "$from${vector.optString("variant").let { if (it.isEmpty()) "" else "($it)" }}" +
+                "${vector.optString("policy").let { if (it.isEmpty()) "" else "[$it]" }} + $name"
             if (engine.state.name.lowercase() != vector.getString("to")) {
                 failures += "$label -> ${engine.state} expected ${vector.getString("to")}"
             }

@@ -20,6 +20,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool sound;
   late bool vibration;
   late bool simulation;
+  late String alarmClearPolicy;
 
   @override
   void initState() {
@@ -30,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     sound = settings.soundEnabled;
     vibration = settings.vibrationEnabled;
     simulation = settings.simulationMode;
+    alarmClearPolicy = settings.alarmClearPolicy;
   }
 
   Future<void> _save() async {
@@ -41,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         vibrationEnabled: vibration,
         telemetryRetention: retention.clamp(50, 1000),
         simulationMode: simulation,
+        alarmClearPolicy: alarmClearPolicy,
       ),
     );
     if (mounted) {
@@ -77,6 +80,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: vibration,
           onChanged: (value) => setState(() => vibration = value),
           title: const Text('Alarm vibration'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'When the trusted device comes back after a real alarm',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        RadioGroup<String>(
+          groupValue: alarmClearPolicy,
+          onChanged: (value) => setState(
+            () => alarmClearPolicy = AlarmClearPolicy.normalize(value),
+          ),
+          child: const Column(
+            children: [
+              RadioListTile<String>(
+                key: Key('policyRequireAuth'),
+                contentPadding: EdgeInsets.zero,
+                value: AlarmClearPolicy.requireAuth,
+                title: Text('Keep alarming until I authenticate (recommended)'),
+                subtitle: Text(
+                  'Fingerprint or PIN on the phone is the only way to stop a real alarm.',
+                ),
+              ),
+              RadioListTile<String>(
+                key: Key('policyAutoClear'),
+                contentPadding: EdgeInsets.zero,
+                value: AlarmClearPolicy.autoClear,
+                title: Text('Stop the alarm automatically'),
+                subtitle: Text(
+                  'Anyone who brings the watch near the phone silences it without authentication.',
+                ),
+              ),
+            ],
+          ),
         ),
         const Divider(height: 32),
         Text('Diagnostics', style: Theme.of(context).textTheme.titleLarge),

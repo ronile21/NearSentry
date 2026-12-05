@@ -66,6 +66,18 @@ class SentryBridge {
         false;
   }
 
+  /// Authenticates (fingerprint/PIN) and declares flight/sleep mode. Returns false if cancelled.
+  Future<bool> declareFlightMode() async {
+    return await _methods.invokeMethod<bool>('declareFlightMode') ?? false;
+  }
+
+  /// Authenticates (fingerprint/PIN) in answer to the "is it you?" challenge.
+  Future<bool> confirmChallenge() async {
+    return await _methods.invokeMethod<bool>('confirmChallenge') ?? false;
+  }
+
+  Future<void> endFlightMode() => _methods.invokeMethod<void>('endFlightMode');
+
   Future<void> updateSettings(AppSettings settings) =>
       _methods.invokeMethod<void>('updateSettings', settings.toMap());
 

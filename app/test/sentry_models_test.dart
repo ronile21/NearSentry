@@ -68,4 +68,43 @@ void main() {
       expect(snapshot.requiredPrerequisitesReady, isTrue);
     });
   });
+
+  group('flight mode, challenge and alarm clear policy', () {
+    test('new states parse from the wire', () {
+      expect(
+        SentrySnapshot.fromMap(<Object?, Object?>{'state': 'challenge'}).state,
+        ProtectionState.challenge,
+      );
+      final flight = SentrySnapshot.fromMap(<Object?, Object?>{
+        'state': 'flight',
+        'flightStartedEpochSeconds': 1700000000,
+        'airplaneMode': true,
+      });
+      expect(flight.state, ProtectionState.flight);
+      expect(flight.flightStartedEpochSeconds, 1700000000);
+      expect(flight.airplaneMode, isTrue);
+    });
+
+    test('the alarm clear policy defaults to requiring authentication', () {
+      expect(
+        SentrySnapshot.fromMap(<Object?, Object?>{'state': 'protected'})
+            .alarmClearPolicy,
+        AlarmClearPolicy.requireAuth,
+      );
+      expect(AppSettings.defaults().alarmClearPolicy,
+          AlarmClearPolicy.requireAuth);
+      expect(AlarmClearPolicy.normalize('something-else'),
+          AlarmClearPolicy.requireAuth);
+      expect(AlarmClearPolicy.normalize(AlarmClearPolicy.autoClear),
+          AlarmClearPolicy.autoClear);
+    });
+
+    test('settings round-trip the policy to and from the native side', () {
+      final settings = AppSettings.defaults()
+          .copyWith(alarmClearPolicy: AlarmClearPolicy.autoClear);
+      expect(settings.toMap()['alarmClearPolicy'], 'auto_clear');
+      expect(
+          AppSettings.fromMap(settings.toMap()).alarmClearPolicy, 'auto_clear');
+    });
+  });
 }

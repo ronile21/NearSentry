@@ -24,6 +24,13 @@ void main() {
       'runtime_recovered' => RuntimeRecovered(t),
       'authenticated_dismissal' => AlarmDismissed(t),
       'service_restarted' => ServiceRestarted(t),
+      'radio_off' => RadioOff(t),
+      'radio_on' => RadioOn(t),
+      'challenge_confirmed' => ChallengeConfirmed(t),
+      'challenge_expired' => ChallengeExpired(t),
+      'declare_flight' => FlightDeclared(t),
+      'revalidation_expired' => RevalidationExpired(t),
+      'flight_expired' => FlightExpired(t),
       _ => throw ArgumentError('unknown event $name'),
     };
   }
@@ -34,6 +41,9 @@ void main() {
         'anchor_absent' => 100,
         'grace_expired_due' => 3100,
         'degraded' => 100,
+        'radio_off' => 100,
+        'declare_flight' => 100,
+        'runtime_recovered' => 200,
         _ => throw ArgumentError('unknown setup event $name'),
       };
 
@@ -43,17 +53,24 @@ void main() {
         _ => 5000,
       };
 
-  test('vector file is complete: 6 states x 10 events', () {
-    expect(vectors, hasLength(60));
+  test(
+      'vector file is complete: 8 states (+ re-validation) x 17 events + policy vectors',
+      () {
+    expect(vectors, hasLength(9 * 17 + 2));
   });
 
   for (final vector in vectors) {
     final from = vector['from'] as String;
     final name = vector['event'] as String;
-    test('$from + $name -> ${vector['to']}', () {
+    final variant = vector['variant'] as String?;
+    final policyName = vector['policy'] as String?;
+    final label = '$from${variant == null ? '' : '($variant)'}'
+        '${policyName == null ? '' : '[$policyName]'}';
+    test('$label + $name -> ${vector['to']}', () {
       final engine = ProtectionEngine(
         policy: ProtectionPolicy(
           gracePeriod: Duration(milliseconds: doc['gracePeriodMs'] as int),
+          autoClearAlarmOnRecovery: policyName == 'auto_clear',
         ),
       );
       for (final step in (vector['setup'] as List).cast<String>()) {

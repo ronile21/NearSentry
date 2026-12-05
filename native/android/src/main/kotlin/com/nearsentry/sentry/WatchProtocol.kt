@@ -14,7 +14,7 @@ package com.nearsentry.sentry
 object WatchProtocol {
     const val VERSION = 2
 
-    val RELIABLE_COMMANDS = setOf("ARMED", "DISARMED", "ALARM", "ALARM_STOP")
+    val RELIABLE_COMMANDS = setOf("ARMED", "DISARMED", "ALARM", "ALARM_STOP", "FLIGHT")
 
     fun outbound(
         command: String,
@@ -22,14 +22,23 @@ object WatchProtocol {
         reason: String,
         epoch: Int,
         seq: Int,
-    ): Map<String, Any> = mapOf(
-        "protocol" to VERSION,
-        "command" to command,
-        "graceMs" to graceMs,
-        "reason" to reason,
-        "epoch" to epoch,
-        "seq" to seq,
-    )
+        autoClear: Boolean = false,
+        flightMs: Long = 0L,
+    ): Map<String, Any> {
+        val payload = mutableMapOf<String, Any>(
+            "protocol" to VERSION,
+            "command" to command,
+            "graceMs" to graceMs,
+            "reason" to reason,
+            "epoch" to epoch,
+            "seq" to seq,
+            // D-2: whether a returning phone clears a real watch alarm. Absent = require phone authentication.
+            "autoClear" to autoClear,
+        )
+        // FLIGHT carries its bounded duration so the watch can never stay silent indefinitely.
+        if (flightMs > 0L) payload["flightMs"] = flightMs
+        return payload
+    }
 
     /** Strictly-newer test used identically by the watch. */
     fun isNewer(epoch: Int, seq: Int, lastEpoch: Int, lastSeq: Int): Boolean =

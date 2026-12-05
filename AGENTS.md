@@ -8,6 +8,8 @@ Version branches follow `docs/06-operations/BRANCHING_STRATEGY.md`. `v0.0.0.1` i
 
 Engineering sessions that are restricted to a tooling-created branch (for example `claude/<name>`) follow the exception in ADR-0008: work lands on that branch, grouped per version in the version record's commit map, and the owner cuts version branches/tags and performs closure. The release plan is `docs/05-versions/RELEASE_PLAN.md`; the current repository version is in `VERSION`.
 
+Owner decision 2026-12-05: only two long-lived branches (`develop`, `master`) are wanted; consolidation is the owner's action (see `docs/06-operations/BRANCHING_STRATEGY.md`).
+
 Do not modify `develop` or `master` while working on this version unless the user explicitly instructs a merge, synchronization, or hotfix outside the version branch.
 
 ## Instruction precedence

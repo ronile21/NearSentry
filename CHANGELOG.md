@@ -11,6 +11,15 @@ All notable NearSentry product releases are recorded here.
 
 ### Changed
 - Version metadata unified at 0.1.0.1.
+- **D-1 fail-secure (ADR-0016):** monitoring lost while the anchor is already absent now raises ALARM instead of silently dropping the pending alarm.
+- **D-2 `alarmClearPolicy` (ADR-0016):** a returning anchor no longer clears a real alarm by default; fingerprint/PIN is required. The owner can select `auto_clear` in Settings.
+- Phone→watch protocol carries `autoClear`; new tracked `FLIGHT` command with `flightMs`.
+- Forward plan reduced to the owner's Garmin Fenix 7X + Samsung phone; versions 0.1.0.22–0.1.0.31, 0.1.0.37, 0.1.0.38, 0.1.0.49 and 0.1.0.51 removed.
+
+### Added (ADR-0016)
+- "Is it you?" challenge (fingerprint/PIN, 30 s, then alarm) when Bluetooth or airplane mode is switched on while protected.
+- Owner-declared, bounded (24 h) FLIGHT mode with authenticated entry, persisted across process death/reboot, anchor revalidation on exit and no silent disarm.
+- States CHALLENGE and FLIGHT, 7 new events, 155 generated conformance vectors; Watch FLIGHT display and flight-aware disconnect handling.
 
 ## [0.0.3.1] - Unreleased
 

@@ -4,6 +4,7 @@ using Toybox.WatchUi as WatchUi;
 
 class NearSentryView extends WatchUi.View {
     var _armed;
+    var _flight;
     var _alarm;
     var _alarmMuted;
     var _phoneConnected;
@@ -22,6 +23,7 @@ class NearSentryView extends WatchUi.View {
     function initialize() {
         WatchUi.View.initialize();
         _armed = false;
+        _flight = false;
         _alarm = false;
         _alarmMuted = false;
         _phoneConnected = System.getDeviceSettings().phoneConnected;
@@ -39,6 +41,7 @@ class NearSentryView extends WatchUi.View {
     }
 
     function setArmed(value) { _armed = value == true; }
+    function setFlight(value) { _flight = value == true; }
 
     function setAlarm(value, reason) {
         _alarm = value == true;
@@ -93,6 +96,10 @@ class NearSentryView extends WatchUi.View {
         if (_alarm) {
             statusColor = Graphics.COLOR_RED;
             statusText = "ALARM";
+        } else if (_armed && _flight) {
+            // Never shown as protected: separation is not monitored in flight mode.
+            statusColor = Graphics.COLOR_YELLOW;
+            statusText = "FLIGHT";
         } else if (_armed) {
             statusColor = Graphics.COLOR_GREEN;
             statusText = "ARMED";

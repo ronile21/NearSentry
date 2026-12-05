@@ -22,6 +22,7 @@ class DashboardScreen extends StatelessWidget {
           message: snapshot.message,
           anchorName: snapshot.anchorName,
           graceRemainingMs: snapshot.graceRemainingMs,
+          challengeRemainingMs: snapshot.challengeRemainingMs,
         ),
         if (controller.actionError != null) ...[
           const SizedBox(height: 12),
@@ -86,24 +87,49 @@ class DashboardScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
+        if (snapshot.state == ProtectionState.protected) ...[
+          OutlinedButton.icon(
+            key: const Key('flightButton'),
+            onPressed: controller.declareFlightMode,
+            icon: const Icon(Icons.flight),
+            label: const Text('Flight / sleep mode (fingerprint or PIN)'),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (snapshot.state == ProtectionState.flight) ...[
+          FilledButton.tonalIcon(
+            key: const Key('endFlightButton'),
+            onPressed: controller.endFlightMode,
+            icon: const Icon(Icons.flight_land),
+            label: const Text('End flight mode and resume protection'),
+          ),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
           height: 60,
-          child: snapshot.state == ProtectionState.alarm
-              ? FilledButton.icon(
-                  onPressed: controller.requestDismissal,
-                  icon: const Icon(Icons.fingerprint),
-                  label: const Text('Authenticate to dismiss alarm'),
-                )
-              : FilledButton.icon(
-                  onPressed: armed
-                      ? controller.disarm
-                      : snapshot.requiredPrerequisitesReady &&
-                              snapshot.anchorName != null
-                          ? controller.arm
-                          : null,
-                  icon: Icon(armed ? Icons.shield_outlined : Icons.shield),
-                  label: Text(armed ? 'Disarm protection' : 'Arm NearSentry'),
-                ),
+          child: switch (snapshot.state) {
+            ProtectionState.alarm => FilledButton.icon(
+                onPressed: controller.requestDismissal,
+                icon: const Icon(Icons.fingerprint),
+                label: const Text('Authenticate to dismiss alarm'),
+              ),
+            ProtectionState.challenge => FilledButton.icon(
+                key: const Key('confirmChallengeButton'),
+                onPressed: controller.confirmChallenge,
+                icon: const Icon(Icons.fingerprint),
+                label: const Text("Confirm it's me (fingerprint or PIN)"),
+              ),
+            _ => FilledButton.icon(
+                onPressed: armed
+                    ? controller.disarm
+                    : snapshot.requiredPrerequisitesReady &&
+                            snapshot.anchorName != null
+                        ? controller.arm
+                        : null,
+                icon: Icon(armed ? Icons.shield_outlined : Icons.shield),
+                label: Text(armed ? 'Disarm protection' : 'Arm NearSentry'),
+              ),
+          },
         ),
       ],
     );

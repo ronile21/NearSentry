@@ -76,8 +76,10 @@ class ProtectionCoordinatorTest {
         assertEquals(NativeProtectionState.ALARM, rig.state)
     }
 
+    /** D-2 opt-in: the 0.0.0.1 behaviour is still available as a setting. */
     @Test
-    fun alarmRecoveryReturnsToProtectedAndStopsEffects() {
+    fun optInAutoClearLetsTheReturningAnchorStopTheAlarm() {
+        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to AlarmClearPolicy.AUTO_CLEAR))
         rig.armAndProtect()
         rig.emit(AnchorStatus.ABSENT)
         rig.time.advance(3_000)
@@ -87,6 +89,63 @@ class ProtectionCoordinatorTest {
         assertFalse(rig.alarm.active)
         assertFalse(rig.wake.held)
         assertTrue(rig.store.armedIntended())
+        assertEquals(true, rig.watch.sent.last { it["command"] == "ARMED" }["autoClear"])
+    }
+
+    /** D-2 default: only authentication ends a real alarm, even when the watch is back. */
+    @Test
+    fun byDefaultAReturningAnchorDoesNotStopTheAlarm() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.time.advance(3_000)
+        assertTrue(rig.alarm.active)
+        val alarmsSentToWatch = rig.watch.commands().count { it == "ALARM" }
+
+        rig.emit(AnchorStatus.PRESENT)
+        rig.emit(AnchorStatus.PRESENT)
+        rig.time.runPending()
+
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+        assertTrue(rig.alarm.active)
+        assertTrue(rig.store.armedIntended())
+        assertEquals(
+            "the watch is told once that the alarm persists",
+            alarmsSentToWatch + 1,
+            rig.watch.commands().count { it == "ALARM" },
+        )
+        assertEquals(
+            1,
+            rig.store.records.count { it.trigger == "alarm_persists_anchor_returned" },
+        )
+
+        rig.coordinator.authenticatedDismissal()
+        assertEquals(NativeProtectionState.DISARMED, rig.state)
+        assertFalse(rig.alarm.active)
+        assertEquals("ALARM_STOP", rig.watch.commands().last())
+    }
+
+    @Test
+    fun alarmPersistenceIsReportedAgainForALaterReturn() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.time.advance(3_000)
+        rig.emit(AnchorStatus.PRESENT)
+        rig.emit(AnchorStatus.ABSENT)
+        rig.emit(AnchorStatus.PRESENT)
+        assertEquals(
+            2,
+            rig.store.records.count { it.trigger == "alarm_persists_anchor_returned" },
+        )
+    }
+
+    @Test
+    fun alarmClearPolicyIsPersistedAndNormalized() {
+        assertEquals("require_auth", rig.coordinator.settings()["alarmClearPolicy"])
+        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "auto_clear"))
+        assertEquals("auto_clear", rig.coordinator.settings()["alarmClearPolicy"])
+        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "something-unknown"))
+        assertEquals("require_auth", rig.coordinator.settings()["alarmClearPolicy"])
+        assertEquals(false, rig.coordinator.snapshot().let { rig.watch.sent.lastOrNull()?.get("autoClear") } ?: false)
     }
 
     @Test
@@ -198,13 +257,13 @@ class ProtectionCoordinatorTest {
     }
 
     @Test
-    fun bluetoothDisabledDegradesAndRestorationRecovers() {
+    fun lostPermissionDegradesAndRestorationRecovers() {
         rig.armAndProtect()
-        rig.prerequisites.failing = listOf("bluetoothEnabled")
+        rig.prerequisites.failing = listOf("notificationPermission")
         rig.coordinator.onPrerequisitesChanged()
         assertEquals(NativeProtectionState.DEGRADED, rig.state)
         assertEquals(
-            listOf("required_prerequisite_lost:bluetoothEnabled"),
+            listOf("required_prerequisite_lost:notificationPermission"),
             rig.notifier.degradedReasons,
         )
 
@@ -216,12 +275,33 @@ class ProtectionCoordinatorTest {
     }
 
     @Test
-    fun permissionRevocationInGraceDegrades() {
+    fun permissionRevocationInGraceEscalatesToAlarm() {
+        // D-1: monitoring lost while the anchor is already absent must not drop the pending alarm.
         rig.armAndProtect()
         rig.emit(AnchorStatus.ABSENT)
         rig.prerequisites.failing = listOf("bluetoothPermission")
         rig.coordinator.onPrerequisitesChanged()
-        assertEquals(NativeProtectionState.DEGRADED, rig.state)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+        assertTrue(rig.alarm.active)
+        assertTrue(rig.store.records.last().detail.startsWith("degraded_while_anchor_absent:"))
+    }
+
+    @Test
+    fun serviceStopDuringGraceEscalatesToAlarm() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.coordinator.onServiceStopped()
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+    }
+
+    @Test
+    fun monitorWedgedDuringGraceEscalatesToAlarm() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.monitor.respondToRefresh = false
+        rig.ticker.fire()
+        rig.time.advance(ProtectionCoordinator.REFRESH_RESPONSE_TIMEOUT_MS)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
     }
 
     @Test
@@ -289,7 +369,7 @@ class ProtectionCoordinatorTest {
     @Test
     fun healthTickSelfHealsDegradedStateOnceTheCauseIsGone() {
         rig.armAndProtect()
-        rig.prerequisites.failing = listOf("bluetoothEnabled")
+        rig.prerequisites.failing = listOf("notificationPermission")
         rig.ticker.fire()
         assertEquals(NativeProtectionState.DEGRADED, rig.state)
         rig.prerequisites.failing = emptyList()
@@ -826,8 +906,339 @@ class WatchSynchronizationTest {
     @Test
     fun epochNeverDecreasesAfterAppDataIsCleared() {
         val first = rig.coordinator.snapshot()["watchEpoch"] as Int
-        val wiped = Rig(epochSeconds = first.toLong() + 10)
+        val wiped = Rig(startEpochSeconds = first.toLong() + 10)
         assertTrue((wiped.coordinator.snapshot()["watchEpoch"] as Int) > first)
+    }
+
+    // ------------------------------------------------ radio loss / flight mode (ADR-0016)
+
+    private fun Rig.bluetoothOff(airplane: Boolean = false) {
+        prerequisites.airplane = airplane
+        prerequisites.failing = listOf("bluetoothEnabled")
+        coordinator.onPrerequisitesChanged()
+    }
+
+    private fun Rig.bluetoothOn() {
+        prerequisites.airplane = false
+        prerequisites.failing = emptyList()
+        coordinator.onPrerequisitesChanged()
+    }
+
+    @Test
+    fun bluetoothOffWhileProtectedRaisesAChallengeInsteadOfSilentDegradation() {
+        rig.armAndProtect()
+        rig.bluetoothOff()
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
+        assertEquals(listOf(ProtectionCoordinator.CHALLENGE_MS), rig.notifier.challenges)
+        assertTrue(rig.notifier.degradedReasons.isEmpty())
+        assertTrue("wake lock must be held through the challenge", rig.wake.held)
+        assertEquals(0, rig.alarm.startCount)
+        assertEquals(
+            ProtectionCoordinator.CHALLENGE_MS,
+            rig.coordinator.snapshot()["challengeRemainingMs"],
+        )
+    }
+
+    @Test
+    fun theChallengeNamesAirplaneModeWhenItIsTheCause() {
+        rig.armAndProtect()
+        rig.bluetoothOff(airplane = true)
+        assertEquals("radio_off:airplane_mode", rig.store.records.last().detail)
+        assertEquals(true, rig.coordinator.snapshot()["airplaneMode"])
+    }
+
+    @Test
+    fun anUnansweredChallengeSoundsTheAlarmExactlyAtTheDeadline() {
+        rig.armAndProtect()
+        rig.bluetoothOff()
+        rig.time.advance(ProtectionCoordinator.CHALLENGE_MS - 1)
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
+        assertEquals(0, rig.alarm.startCount)
+        rig.time.advance(1)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+        assertEquals(1, rig.alarm.startCount)
+        assertEquals("challenge_not_confirmed", rig.store.records.last().detail)
+        assertTrue(rig.notifier.challengeClearCount >= 1)
+        assertNull(rig.coordinator.snapshot()["challengeRemainingMs"])
+    }
+
+    @Test
+    fun radioLossDuringGraceIsAlsoChallengedAndNeverExtendsThroughNothing() {
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        rig.bluetoothOff()
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
+        rig.time.advance(ProtectionCoordinator.CHALLENGE_MS)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+    }
+
+    @Test
+    fun repeatedRadioNoiseDuringAChallengeDoesNotRestartTheDeadline() {
+        rig.armAndProtect()
+        rig.bluetoothOff()
+        rig.time.advance(20_000)
+        rig.bluetoothOff()
+        rig.bluetoothOff()
+        rig.ticker.fire()
+        rig.time.advance(10_000)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+    }
+
+    @Test
+    fun theOwnerCanNotDisarmAChallengeWithoutAuthenticating() {
+        rig.armAndProtect()
+        rig.bluetoothOff()
+        assertThrows(IllegalStateException::class.java) { rig.coordinator.disarm("user") }
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
+        assertTrue(rig.store.armedIntended())
+    }
+
+    @Test
+    fun aConfirmedChallengeEntersFlightModeAndTellsTheWatch() {
+        rig.armAndProtect()
+        rig.bluetoothOff(airplane = true)
+        rig.coordinator.confirmChallenge()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertTrue(rig.store.flightStarted > 0)
+        assertTrue(rig.notifier.challengeClearCount >= 1)
+        val flight = rig.watch.sent.last { it["command"] == "FLIGHT" }
+        assertEquals(ProtectionCoordinator.FLIGHT_MAX_SECONDS * 1000, flight["flightMs"])
+        rig.time.advance(10 * 60 * 1000L)
+        assertEquals("no alarm after a confirmed challenge", 0, rig.alarm.startCount)
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+    }
+
+    @Test
+    fun confirmingWithoutAChallengeDoesNothing() {
+        rig.armAndProtect()
+        rig.coordinator.confirmChallenge()
+        assertEquals(NativeProtectionState.PROTECTED, rig.state)
+    }
+
+    @Test
+    fun flightModeCanBeDeclaredOnlyWhileProtected() {
+        assertThrows(IllegalStateException::class.java) { rig.coordinator.declareFlightMode() }
+        rig.armAndProtect()
+        rig.emit(AnchorStatus.ABSENT)
+        assertThrows(IllegalStateException::class.java) { rig.coordinator.declareFlightMode() }
+        assertEquals(NativeProtectionState.GRACE, rig.state)
+    }
+
+    @Test
+    fun aDeclaredFlightModeToleratesPlannedRadioLossWithoutChallengeOrAlarm() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertTrue(rig.watch.commands().contains("FLIGHT"))
+
+        rig.bluetoothOff(airplane = true)
+        rig.emit(AnchorStatus.ABSENT)
+        rig.emit(AnchorStatus.UNKNOWN, "bluetooth_off")
+        rig.time.advance(3_000_000)
+        rig.ticker.fire()
+
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertEquals(0, rig.alarm.startCount)
+        assertTrue(rig.notifier.challenges.isEmpty())
+        assertTrue(rig.notifier.degradedReasons.isEmpty())
+        assertTrue(rig.coordinator.snapshot()["message"].toString().contains("NOT monitored"))
+        assertNotNull(rig.coordinator.snapshot()["flightStartedEpochSeconds"])
+    }
+
+    @Test
+    fun aPresentAnchorDoesNotEndDeclaredFlightModeEarly() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.emit(AnchorStatus.PRESENT)
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+    }
+
+    @Test
+    fun leavingFlightModeRevalidatesAndAlarmsWhenTheWatchNeverReturns() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.bluetoothOff(airplane = true)
+
+        rig.bluetoothOn() // airplane off + Bluetooth on
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        assertTrue(rig.store.flightStarted == 0L)
+        rig.time.runPending()
+        rig.emit(AnchorStatus.ABSENT)
+        // Awaited, never a silent disarm.
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        assertTrue(rig.store.armedIntended())
+        rig.time.advance(ProtectionCoordinator.REVALIDATION_MS - 1)
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        rig.time.advance(1)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+        assertEquals("revalidation_expired_anchor_absent", rig.store.records.last().detail)
+    }
+
+    @Test
+    fun aDeclarationMadeWhileStillConnectedIsNotEndedByTheHealthTick() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        repeat(5) {
+            rig.time.advance(60_000)
+            rig.ticker.fire()
+        }
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertFalse(rig.store.flightSeenOff)
+    }
+
+    @Test
+    fun theObservationThatTheRadioWentOffSurvivesProcessDeath() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.bluetoothOff(airplane = true)
+        assertTrue(rig.store.flightSeenOff)
+        rig.restartProcess()
+        rig.bluetoothOn()
+        assertEquals("landing is recognised after a restart", NativeProtectionState.ARMING, rig.state)
+    }
+
+    @Test
+    fun aMissedBroadcastAfterLandingIsCaughtByTheHealthTick() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.bluetoothOff(airplane = true)
+        rig.prerequisites.airplane = false
+        rig.prerequisites.failing = emptyList()
+        rig.ticker.fire() // no broadcast was delivered
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+    }
+
+    @Test
+    fun aChallengeConfirmedWhileTheRadioIsOffStartsWithTheRadioSeenOff() {
+        rig.armAndProtect()
+        rig.bluetoothOff()
+        rig.coordinator.confirmChallenge()
+        assertTrue(rig.store.flightSeenOff)
+    }
+
+    @Test
+    fun leavingFlightModeWithTheWatchBackResumesProtection() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.bluetoothOff(airplane = true)
+        rig.bluetoothOn()
+        rig.time.runPending()
+        rig.emit(AnchorStatus.PRESENT)
+        assertEquals(NativeProtectionState.PROTECTED, rig.state)
+        rig.time.advance(10 * 60 * 1000L)
+        assertEquals(0, rig.alarm.startCount)
+    }
+
+    @Test
+    fun bluetoothSwitchedOnInsideAirplaneModeDoesNotEndTheDeclaration() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.bluetoothOff(airplane = true)
+        rig.prerequisites.failing = emptyList() // earbuds: Bluetooth on, airplane mode still on
+        rig.coordinator.onPrerequisitesChanged()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+    }
+
+    @Test
+    fun theOwnerCanEndFlightModeAtAnyTime() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.coordinator.endFlightMode()
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        rig.emit(AnchorStatus.PRESENT)
+        assertEquals(NativeProtectionState.PROTECTED, rig.state)
+    }
+
+    @Test
+    fun flightModeIsBoundedAndChallengesAgainAfterTheMaximumDuration() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.wallSeconds += ProtectionCoordinator.FLIGHT_MAX_SECONDS - 1
+        rig.ticker.fire()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        rig.wallSeconds += 1
+        rig.ticker.fire()
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
+        assertEquals(0L, rig.store.flightStarted)
+    }
+
+    @Test
+    fun declaredFlightModeSurvivesProcessDeathAndStaysVisible() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.restartProcess()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertTrue(rig.coordinator.snapshot()["message"].toString().contains("NOT monitored"))
+        rig.startService()
+        assertEquals("monitoring stays suspended, nothing alarms", NativeProtectionState.FLIGHT, rig.state)
+    }
+
+    @Test
+    fun rebootDuringFlightModeKeepsFlightModeInsteadOfAlarming() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.restartProcess()
+        rig.coordinator.onBootCompleted()
+        assertEquals(NativeProtectionState.FLIGHT, rig.state)
+        assertTrue(rig.notifier.degradedReasons.isEmpty())
+    }
+
+    @Test
+    fun disarmingEndsFlightModeAndClearsItsRecord() {
+        rig.armAndProtect()
+        rig.coordinator.declareFlightMode()
+        rig.coordinator.disarm("user")
+        assertEquals(NativeProtectionState.DISARMED, rig.state)
+        assertEquals(0L, rig.store.flightStarted)
+        assertFalse(rig.store.armedIntended())
+    }
+
+    @Test
+    fun recoveryFromDegradationWithTheAnchorAbsentNowAlarmsInsteadOfSilentlyDisarming() {
+        rig.armAndProtect()
+        rig.coordinator.onServiceStopped()
+        assertEquals(NativeProtectionState.DEGRADED, rig.state)
+        rig.startService()
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        rig.emit(AnchorStatus.ABSENT)
+        assertEquals(NativeProtectionState.ARMING, rig.state)
+        assertTrue("protection intent must be kept", rig.store.armedIntended())
+        rig.time.advance(ProtectionCoordinator.REVALIDATION_MS)
+        assertEquals(NativeProtectionState.ALARM, rig.state)
+    }
+
+    @Test
+    fun aFreshArmWithTheAnchorAbsentStillRefusesToArm() {
+        rig.coordinator.arm()
+        rig.startService()
+        rig.emit(AnchorStatus.ABSENT)
+        assertEquals(NativeProtectionState.DISARMED, rig.state)
+        assertFalse(rig.store.armedIntended())
+    }
+
+    @Test
+    fun anArmingThatHearsNothingStillDegradesAfterTheArmingTimeout() {
+        rig.coordinator.arm()
+        rig.time.advance(ProtectionCoordinator.ARMING_TIMEOUT_MS)
+        assertEquals(NativeProtectionState.DEGRADED, rig.state)
+    }
+
+    @Test
+    fun theWatchReceivesTheAlarmClearPolicyWithEveryStateCommand() {
+        rig.armAndProtect()
+        assertEquals(false, rig.watch.sent.last { it["command"] == "ARMED" }["autoClear"])
+        rig.coordinator.updateSettings(mapOf("alarmClearPolicy" to "auto_clear"))
+        assertEquals(true, rig.watch.sent.last { it["command"] == "ARMED" }["autoClear"])
+    }
+
+    @Test
+    fun simulatorCanDriveRadioLossAndRecovery() {
+        rig.coordinator.updateSettings(mapOf("simulationMode" to true))
+        rig.coordinator.arm()
+        rig.startService()
+        assertEquals(NativeProtectionState.PROTECTED, rig.state)
+        rig.coordinator.simulate("radioOff")
+        assertEquals(NativeProtectionState.CHALLENGE, rig.state)
     }
 
     private fun Rig.rigState() = this.coordinator.state()

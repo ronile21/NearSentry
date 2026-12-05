@@ -1,5 +1,6 @@
 using Toybox.Application.Storage as Storage;
 using Toybox.Lang as Lang;
+using Toybox.Time as Time;
 
 (:background)
 module NearSentryState {
@@ -10,6 +11,8 @@ module NearSentryState {
     const KEY_LAST_COMMAND = "lastCommand";
     const KEY_LAST_REASON = "lastReason";
     const KEY_GRACE_MS = "graceMs";
+    const KEY_AUTO_CLEAR = "autoClear";
+    const KEY_FLIGHT_UNTIL = "flightUntil";
 
     function isArmed() { return Storage.getValue(KEY_ARMED) == true; }
     function setArmed(value) { Storage.setValue(KEY_ARMED, value == true); }
@@ -26,6 +29,43 @@ module NearSentryState {
 
     function setAlarmRecoverable(value) {
         Storage.setValue(KEY_ALARM_RECOVERABLE, value == true);
+    }
+
+    // D-2: whether a returning phone clears a real watch alarm. Default (unknown) = false: only
+    // the phone's authenticated dismissal (ALARM_STOP / DISARMED) ends a real alarm.
+    function isAutoClear() { return Storage.getValue(KEY_AUTO_CLEAR) == true; }
+    function setAutoClear(value) { Storage.setValue(KEY_AUTO_CLEAR, value == true); }
+
+    function autoClearFrom(data) {
+        if (!(data instanceof Lang.Dictionary)) { return null; }
+        var value = data["autoClear"];
+        return value instanceof Lang.Boolean ? value : null;
+    }
+
+    // Owner-declared flight/sleep mode (ADR-0016). The phone sends FLIGHT with a bounded
+    // duration; until then planned link loss must not alarm. Only a phone command
+    // (ARMED, DISARMED, ALARM_STOP, ALARM) or expiry ends it, so it can never be silent forever.
+    function isFlightActive() {
+        var until = Storage.getValue(KEY_FLIGHT_UNTIL);
+        if (until == null || !(until instanceof Lang.Number)) { return false; }
+        return Time.now().value() < until;
+    }
+
+    function setFlightFor(durationMs) {
+        var seconds = 0;
+        if (durationMs != null && durationMs instanceof Lang.Number) {
+            seconds = durationMs / 1000;
+        }
+        if (seconds > 0) {
+            Storage.setValue(KEY_FLIGHT_UNTIL, Time.now().value() + seconds);
+        }
+    }
+
+    function clearFlight() { Storage.setValue(KEY_FLIGHT_UNTIL, 0); }
+
+    function flightMsFrom(data) {
+        if (!(data instanceof Lang.Dictionary)) { return null; }
+        return data["flightMs"];
     }
 
     function setLastCommand(command) { Storage.setValue(KEY_LAST_COMMAND, command); }

@@ -31,5 +31,14 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/NearSentryAlarmTheme" />
+
+        <activity
+            android:name=".ChallengeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/NearSentryAlarmTheme" />
     </application>
 </manifest>

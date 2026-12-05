@@ -90,6 +90,18 @@ class FakeStore : SentryStore {
         armed = value
     }
 
+    var flightStarted = 0L
+    override fun flightStartedEpochSeconds() = flightStarted
+    override fun setFlightStartedEpochSeconds(value: Long) {
+        flightStarted = value
+    }
+
+    var flightSeenOff = false
+    override fun flightRadioSeenOff() = flightSeenOff
+    override fun setFlightRadioSeenOff(value: Boolean) {
+        flightSeenOff = value
+    }
+
     override fun nextRuntimeGeneration() = ++generation
     private var watchEpoch = 0
     override fun nextWatchEpoch(floor: Int): Int {
@@ -106,8 +118,10 @@ class FakeStore : SentryStore {
 
 class FakePrerequisites : PrerequisitePort {
     var failing: List<String> = emptyList()
+    var airplane = false
     override fun snapshot(): List<Map<String, Any?>> = emptyList()
     override fun failingRequired(): List<String> = failing
+    override fun airplaneModeOn(): Boolean = airplane
 }
 
 class FakeMonitor(private val time: VirtualTime) : AnchorMonitor {
@@ -242,6 +256,16 @@ class FakeNotifier : HealthNotifier {
     override fun clearDegraded() {
         clearCount++
     }
+
+    val challenges = mutableListOf<Long>()
+    var challengeClearCount = 0
+    override fun showChallenge(windowMs: Long) {
+        challenges += windowMs
+    }
+
+    override fun clearChallenge() {
+        challengeClearCount++
+    }
 }
 
 class FakeWakeLock : WakeLockPort {
@@ -275,7 +299,9 @@ class FakeTicker : HealthTicker {
 }
 
 /** Wires a complete coordinator over the virtual platform. */
-class Rig(private val epochSeconds: Long = 1_000L) {
+class Rig(startEpochSeconds: Long = 1_000L) {
+    /** Mutable wall clock (seconds) used for flight-mode duration and watch epochs. */
+    var wallSeconds = startEpochSeconds
     val time = VirtualTime()
     val store = FakeStore()
     val prerequisites = FakePrerequisites()
@@ -302,7 +328,7 @@ class Rig(private val epochSeconds: Long = 1_000L) {
         ticker = ticker,
         appVersion = "test",
         wallClock = { "2026-01-01T00:00:00Z" },
-        epochSeconds = { epochSeconds },
+        epochSeconds = { wallSeconds },
     )
 
     /** Simulates the process being killed and recreated with durable state intact. */

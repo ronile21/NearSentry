@@ -68,3 +68,35 @@ final class BluetoothDisabled extends ProtectionEvent {
 final class ServiceRestarted extends ProtectionEvent {
   const ServiceRestarted(super.monotonicMicros);
 }
+
+/// Bluetooth/radio needed for monitoring became unavailable (e.g. airplane mode, Bluetooth off).
+final class RadioOff extends ProtectionEvent {
+  const RadioOff(super.monotonicMicros);
+}
+
+/// The radio is available again (flight-mode exit).
+final class RadioOn extends ProtectionEvent {
+  const RadioOn(super.monotonicMicros);
+}
+
+/// The owner authenticated in answer to a challenge.
+final class ChallengeConfirmed extends ProtectionEvent {
+  const ChallengeConfirmed(super.monotonicMicros);
+}
+
+final class ChallengeExpired extends ProtectionEvent {
+  const ChallengeExpired(super.monotonicMicros);
+}
+
+/// The owner authenticated and declared flight/sleep mode.
+final class FlightDeclared extends ProtectionEvent {
+  const FlightDeclared(super.monotonicMicros);
+}
+
+final class RevalidationExpired extends ProtectionEvent {
+  const RevalidationExpired(super.monotonicMicros);
+}
+
+final class FlightExpired extends ProtectionEvent {
+  const FlightExpired(super.monotonicMicros);
+}

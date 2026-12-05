@@ -1,12 +1,16 @@
 # Owner-approved forward release plan (0.1.0.2–0.1.0.51)
 
-Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 48 versions approved; 2 explicitly rejected. This is a prospective scope specification, not implementation or release evidence. Baseline: 0.1.0.1 Closed Alpha RC; see [release record](v0.1.0.1.md) and [baseline release plan](RELEASE_PLAN.md). The current VERSION and historical release records are unchanged.
+Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 34 versions remain approved after the 2026-12-05 scope reduction (14 removed by the owner); 2 explicitly rejected (0.1.0.48, 0.1.0.50). This is a prospective scope specification, not implementation or release evidence. Baseline: 0.1.0.1 Closed Alpha RC; see [release record](v0.1.0.1.md) and [baseline release plan](RELEASE_PLAN.md). The current VERSION and historical release records are unchanged.
+
+## Scope reduction (owner decision, 2026-12-05)
+
+The only supported hardware is the owner's **Garmin Fenix 7X** and the owner's **Samsung Android phone**. All planning for other devices and for distribution was removed: other Garmin models, Wear OS, Samsung Galaxy Watch, Google Pixel Watch, BLE tags, multiple anchors and assets, composite multi-anchor policies, bag/luggage protection, consent-based family protection and production distribution. See ADR-0016. Removed identifiers stay reserved gaps (never renumbered or recycled). Their detailed specifications were deleted from `docs/02-specifications/forward/`; the history remains in git.
 
 ## Governance and dependencies
 
-- Preserve the exact owner-approved four-part identifiers. Gaps 0.1.0.48 and 0.1.0.50 are intentional; never recycle them without explicit owner approval. No renumbering.
+- Preserve the exact owner-approved four-part identifiers. Rejected gaps 0.1.0.48 and 0.1.0.50 and the removed gaps 0.1.0.22, 0.1.0.23, 0.1.0.24, 0.1.0.25, 0.1.0.26, 0.1.0.27, 0.1.0.28, 0.1.0.29, 0.1.0.30, 0.1.0.31, 0.1.0.37, 0.1.0.38, 0.1.0.49, 0.1.0.51 are intentional; never recycle them without explicit owner approval. No renumbering.
 - All approved entries are PLANNED / NOT VERIFIED at approval. Approval authorizes scope, not merge, tagging, store publishing, new external dependencies or a claim of feature completion. Owner retains final release authority.
-- Sequential engineering baseline: each version inherits accepted predecessors; skipped versions are not dependencies. Independent investigation can proceed, but release acceptance requires prerequisite evidence. For 0.1.0.49 the preceding approved version is 0.1.0.47; for 0.1.0.51 it is 0.1.0.49.
+- Sequential engineering baseline: each version inherits accepted predecessors; skipped versions are not dependencies. Independent investigation can proceed, but release acceptance requires prerequisite evidence.
 - Before closing future versions, resolve baseline hardware gate: Garmin Monkey C compilation/tests, physical Samsung Android + Fenix 7X E2E, hardware validation evidence and outstanding owner decisions D-1/D-2. Do not conceal the baseline release gap. The session report, not this plan, records prior automated results.
 - Keep local-first architecture, native Android enforcement, deterministic policy and adapter boundaries. Never equate RSSI with physical distance. Capability discovery, observation freshness and explicit DEGRADED/UNKNOWN states are mandatory. Flutter is a projection, not the security authority.
 - Preserve current approved alarm, authentication and recovery policies until explicitly superseded by an ADR and owner decision. New profiles, risk scores, sensors and advisory warnings must not silently delay confirmed-loss escalation or permit unauthorized disarm.
@@ -48,23 +52,23 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 | 0.1.0.19 | Authenticated transport | APPROVED / PLANNED |
 | 0.1.0.20 | Impersonation and replay resistance | APPROVED / PLANNED |
 | 0.1.0.21 | Protected security event journal | APPROVED / PLANNED |
-| 0.1.0.22 | Garmin Fenix expansion | APPROVED / PLANNED |
-| 0.1.0.23 | Garmin Epix and Enduro expansion | APPROVED / PLANNED |
-| 0.1.0.24 | Garmin Forerunner and Venu expansion | APPROVED / PLANNED |
-| 0.1.0.25 | Additional Garmin models | APPROVED / PLANNED |
-| 0.1.0.26 | Wear OS integration | APPROVED / PLANNED |
-| 0.1.0.27 | Samsung Galaxy Watch qualification | APPROVED / PLANNED |
-| 0.1.0.28 | Google Pixel Watch qualification | APPROVED / PLANNED |
-| 0.1.0.29 | BLE tags and proximity devices | APPROVED / PLANNED |
-| 0.1.0.30 | Multiple trusted anchors | APPROVED / PLANNED |
-| 0.1.0.31 | Composite protection policies | APPROVED / PLANNED |
+| 0.1.0.22 | Garmin Fenix expansion | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.23 | Garmin Epix and Enduro expansion | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.24 | Garmin Forerunner and Venu expansion | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.25 | Additional Garmin models | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.26 | Wear OS integration | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.27 | Samsung Galaxy Watch qualification | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.28 | Google Pixel Watch qualification | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.29 | BLE tags and proximity devices | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.30 | Multiple trusted anchors | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.31 | Composite protection policies | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.32 | Bidirectional device protection | APPROVED / PLANNED |
 | 0.1.0.33 | Find phone from watch | APPROVED / PLANNED |
 | 0.1.0.34 | Find watch from phone | APPROVED / PLANNED |
 | 0.1.0.35 | Last known phone location | APPROVED / PLANNED |
 | 0.1.0.36 | Local incident map | APPROVED / PLANNED |
-| 0.1.0.37 | Bag and luggage protection | APPROVED / PLANNED |
-| 0.1.0.38 | Multiple protected assets | APPROVED / PLANNED |
+| 0.1.0.37 | Bag and luggage protection | REMOVED / DO NOT IMPLEMENT |
+| 0.1.0.38 | Multiple protected assets | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.39 | Unified dashboard | APPROVED / PLANNED |
 | 0.1.0.40 | Android home-screen widget | APPROVED / PLANNED |
 | 0.1.0.41 | Android Quick Settings tile | APPROVED / PLANNED |
@@ -75,9 +79,9 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 | 0.1.0.46 | Self-diagnostics and repair guidance | APPROVED / PLANNED |
 | 0.1.0.47 | Encrypted configuration backup | APPROVED / PLANNED |
 | 0.1.0.48 | Cloud contact alert sharing | REJECTED / DO NOT IMPLEMENT |
-| 0.1.0.49 | Consent-based family protection | APPROVED / PLANNED |
+| 0.1.0.49 | Consent-based family protection | REMOVED / DO NOT IMPLEMENT |
 | 0.1.0.50 | iOS and Apple Watch | REJECTED / DO NOT IMPLEMENT |
-| 0.1.0.51 | Production readiness and distribution | APPROVED / PLANNED |
+| 0.1.0.51 | Production readiness and distribution | REMOVED / DO NOT IMPLEMENT |
 
 ## Detailed version specifications
 
@@ -269,103 +273,53 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 ### Wearable and BLE compatibility
 
-#### 0.1.0.22 — Garmin Fenix expansion
+#### 0.1.0.22 — REMOVED
 
-**[Open full implementation specification for 0.1.0.22](../02-specifications/forward/v0.1.0.22.md)**
+Removed by the owner on 2026-12-05 (other Garmin models are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Garmin Fenix expansion.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.21.
-- **Objective and deliverables:** Inventory Fenix model capabilities and SDK targets; adapt display, input, storage, transport and alert effects; publish per-model support matrix.
-- **Constraints and failure modes:** Fenix 7X is baseline; avoid generic claims for all Fenix models. Require compatible signed builds and physical evidence per supported class.
-- **Verification and acceptance:** Compile target matrix; test screen/touch/button interactions, foreground/background messaging, alarm and reconnect on representative models; mark untested models unverified. Apply the common acceptance contract above; record actual results in the version record.
+#### 0.1.0.23 — REMOVED
 
-#### 0.1.0.23 — Garmin Epix and Enduro expansion
+Removed by the owner on 2026-12-05 (other Garmin models are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Garmin Epix and Enduro expansion.
 
-**[Open full implementation specification for 0.1.0.23](../02-specifications/forward/v0.1.0.23.md)**
+#### 0.1.0.24 — REMOVED
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.22.
-- **Objective and deliverables:** Qualify specific Epix and Enduro targets; adapt screen geometry, power behavior and input capabilities through shared Garmin code.
-- **Constraints and failure modes:** Do not duplicate security state machines by model. Validate model/firmware eligibility before advertising support.
-- **Verification and acceptance:** Build eligible targets; run model-specific UI, alarm, controls, connection and soak scenarios; update compatibility matrix with device/firmware evidence. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (other Garmin models are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Garmin Forerunner and Venu expansion.
 
-#### 0.1.0.24 — Garmin Forerunner and Venu expansion
+#### 0.1.0.25 — REMOVED
 
-**[Open full implementation specification for 0.1.0.24](../02-specifications/forward/v0.1.0.24.md)**
+Removed by the owner on 2026-12-05 (other Garmin models are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Additional Garmin models.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.23.
-- **Objective and deliverables:** Qualify target families and model-specific APIs, memory and interaction constraints; adapt controls, rendering and supported alarm effects.
-- **Constraints and failure modes:** Some models may lack required APIs or resources. Unsupported models remain explicitly unavailable; no simulated result as hardware evidence.
-- **Verification and acceptance:** Compile and profile eligible targets; validate representative physical devices, touch/button UX, alerts, recovery and background limitations. Apply the common acceptance contract above; record actual results in the version record.
+#### 0.1.0.26 — REMOVED
 
-#### 0.1.0.25 — Additional Garmin models
+Removed by the owner on 2026-12-05 (other wearable platforms are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Wear OS integration.
 
-**[Open full implementation specification for 0.1.0.25](../02-specifications/forward/v0.1.0.25.md)**
+#### 0.1.0.27 — REMOVED
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.24.
-- **Objective and deliverables:** Build repeatable device qualification and capability manifest for other supported Garmin models; document eligibility, build artifacts and known gaps.
-- **Constraints and failure modes:** Do not equate SDK target existence with production compatibility; use minimum supported capabilities and explicit unsupported states.
-- **Verification and acceptance:** Run automated target build matrix and representative hardware cases; ensure adding target cannot change baseline Fenix behavior; record each model's support status. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (other wearable platforms are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Samsung Galaxy Watch qualification.
 
-#### 0.1.0.26 — Wear OS integration
+#### 0.1.0.28 — REMOVED
 
-**[Open full implementation specification for 0.1.0.26](../02-specifications/forward/v0.1.0.26.md)**
+Removed by the owner on 2026-12-05 (other wearable platforms are not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Google Pixel Watch qualification.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.25.
-- **Objective and deliverables:** Introduce vendor-independent anchor adapter and Wear OS companion with enrollment, health, protocol, control and supported alarm effects; handle lifecycle and permissions.
-- **Constraints and failure modes:** Investigate supported transport/background APIs; keep Android native enforcement authoritative and avoid Garmin-specific assumptions.
-- **Verification and acceptance:** Test adapter contracts, permission failures, process death, version mismatch and real Android/Wear OS separation/reconnect; prove no regression in Garmin path. Apply the common acceptance contract above; record actual results in the version record.
+#### 0.1.0.29 — REMOVED
 
-#### 0.1.0.27 — Samsung Galaxy Watch qualification
-
-**[Open full implementation specification for 0.1.0.27](../02-specifications/forward/v0.1.0.27.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.26.
-- **Objective and deliverables:** Qualify supported Galaxy Watch models/OS versions using Wear OS adapter; address model-specific lifecycle, notification, battery and UX behavior.
-- **Constraints and failure modes:** Do not claim compatibility with older non-Wear OS models without separate approved feasibility; no duplicate generic adapter.
-- **Verification and acceptance:** Test representative Galaxy Watch hardware with Samsung phone, background modes, actual alerts, disarm authorization, recovery and soak; record model evidence. Apply the common acceptance contract above; record actual results in the version record.
-
-#### 0.1.0.28 — Google Pixel Watch qualification
-
-**[Open full implementation specification for 0.1.0.28](../02-specifications/forward/v0.1.0.28.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.27.
-- **Objective and deliverables:** Qualify supported Pixel Watch models and OS combinations; adapt device-specific setup, UI and power policies through Wear OS integration.
-- **Constraints and failure modes:** Do not infer compatibility from emulator or Samsung testing; preserve common protocol and fallback policies.
-- **Verification and acceptance:** Run target builds and real Pixel Watch/Android pairing, alarms, transport interruption, reboot and battery cases; publish evidence per supported combination. Apply the common acceptance contract above; record actual results in the version record.
-
-#### 0.1.0.29 — BLE tags and proximity devices
-
-**[Open full implementation specification for 0.1.0.29](../02-specifications/forward/v0.1.0.29.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.28.
-- **Objective and deliverables:** Add capability-based BLE anchor adapters for compatible tags/devices; define enrollment, identity, observation freshness, scanner lifecycle and disconnected semantics.
-- **Constraints and failure modes:** Not all tags expose identity, RSSI, alert commands or usable background scans. No tracking of unenrolled devices; comply with permissions and privacy.
-- **Verification and acceptance:** Test rotating identifiers, scan gaps, spoofed/unknown device, permission revocation and multiple nearby tags; physical validation of supported tag models. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (additional BLE hardware is not the owner's device; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: BLE tags and proximity devices.
 
 ### Multi-anchor and asset protection
 
-#### 0.1.0.30 — Multiple trusted anchors
+#### 0.1.0.30 — REMOVED
 
-**[Open full implementation specification for 0.1.0.30](../02-specifications/forward/v0.1.0.30.md)**
+Removed by the owner on 2026-12-05 (additional anchors are additional hardware; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Multiple trusted anchors.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.29.
-- **Objective and deliverables:** Introduce explicit anchor registry, lifecycle and per-anchor health/identity, enrollment/removal, persistent configuration and diagnostics.
-- **Constraints and failure modes:** Do not implicitly change one-anchor alarm behavior; default policy remains explicit and safe. Authenticate sensitive membership changes.
-- **Verification and acceptance:** Test concurrent updates, duplicate identities, partial outages, removal during alarm, storage migration and restart; verify two or more real anchors and isolated failures. Apply the common acceptance contract above; record actual results in the version record.
+#### 0.1.0.31 — REMOVED
 
-#### 0.1.0.31 — Composite protection policies
-
-**[Open full implementation specification for 0.1.0.31](../02-specifications/forward/v0.1.0.31.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.30.
-- **Objective and deliverables:** Add deterministic ANY/ALL or explicitly defined threshold policies over enrolled anchors; display effective policy and degraded/unknown inputs.
-- **Constraints and failure modes:** Owner-facing policy choices must clearly explain security tradeoffs; avoid ambiguous aggregate healthy status and unsafe fallback.
-- **Verification and acceptance:** Truth-table tests including UNKNOWN, concurrent reconnects and all missing anchors; physical mixed-anchor scenarios prove expected alarm and no accidental disarm. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (composite policies only make sense with multiple anchors; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Composite protection policies.
 
 #### 0.1.0.32 — Bidirectional device protection
 
 **[Open full implementation specification for 0.1.0.32](../02-specifications/forward/v0.1.0.32.md)**
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.31.
+- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.21.
 - **Objective and deliverables:** Support explicit protection direction for lost/forgotten phone or watch; correlate incidents and prevent alarm feedback loops; show source and destination.
 - **Constraints and failure modes:** Reuse existing bidirectional functionality where present. Each direction depends on supported capabilities; loss of link may prevent remote alert commands.
 - **Verification and acceptance:** Test independent loss, simultaneous detection, duplicate incidents, asymmetric connectivity, recovery and secure dismissal; prove real bidirectional alerts where supported. Apply the common acceptance contract above; record actual results in the version record.
@@ -406,23 +360,13 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 - **Constraints and failure modes:** Avoid sending coordinates to external map providers without explicit separate approval; investigate offline rendering and licensing. No implied live tracking.
 - **Verification and acceptance:** Test empty history, poor accuracy, offline, large history, deletion, RTL and accessibility; verify no unexpected location network transmission. Apply the common acceptance contract above; record actual results in the version record.
 
-#### 0.1.0.37 — Bag and luggage protection
+#### 0.1.0.37 — REMOVED
 
-**[Open full implementation specification for 0.1.0.37](../02-specifications/forward/v0.1.0.37.md)**
+Removed by the owner on 2026-12-05 (depends on additional BLE hardware; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Bag and luggage protection.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.36.
-- **Objective and deliverables:** Introduce user-labeled item profiles using qualified BLE anchors, distinct separation policies and explicit tag capability/health.
-- **Constraints and failure modes:** Protect only user-owned or consented assets; no covert tracking. Battery/scan constraints and inability to alert the tag must be visible.
-- **Verification and acceptance:** Test multiple items, duplicate labels, missing tag, tag battery/scan loss, travel transitions and recovery; validate representative physical tags. Apply the common acceptance contract above; record actual results in the version record.
+#### 0.1.0.38 — REMOVED
 
-#### 0.1.0.38 — Multiple protected assets
-
-**[Open full implementation specification for 0.1.0.38](../02-specifications/forward/v0.1.0.38.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.37.
-- **Objective and deliverables:** Create local asset registry with independent policy, anchor association, incident identity and health; resolve shared-anchor conflicts and resource bounds.
-- **Constraints and failure modes:** Model assets without pretending disconnected devices are continuously remotely monitored; isolate policy and alarms between assets.
-- **Verification and acceptance:** Test concurrent incidents, shared anchors, deletion, corrupted state, migration and limits; prove no cross-asset disarm or misattributed alarm. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (depends on additional protected hardware; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Multiple protected assets.
 
 ### UX, localization and operational reliability
 
@@ -430,7 +374,7 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 **[Open full implementation specification for 0.1.0.39](../02-specifications/forward/v0.1.0.39.md)**
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.38.
+- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.36.
 - **Objective and deliverables:** Design phone dashboard for protected assets, anchors, active incidents, degradation and effective policies; make last-observation freshness and unavailable states obvious.
 - **Constraints and failure modes:** UI must project native truth; never infer healthy from stale cache or simulation. Maintain accessibility and existing critical controls.
 - **Verification and acceptance:** Widget/state tests for partial data, stale status, empty lists, active alarms and lifecycle; E2E against native runtime and representative watch adapters. Apply the common acceptance contract above; record actual results in the version record.
@@ -513,28 +457,16 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 4
 
 Cloud alert sharing with trusted contacts was explicitly rejected by the owner. No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap.
 
-#### 0.1.0.49 — Consent-based family protection
+#### 0.1.0.49 — REMOVED
 
-**[Open full implementation specification for 0.1.0.49](../02-specifications/forward/v0.1.0.49.md)**
-
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.47.
-- **Objective and deliverables:** Define consented family membership and locally shared protection configuration/devices using a feasible peer/local mechanism; support explicit invitation, revocation and ownership boundaries.
-- **Constraints and failure modes:** V48 cloud alert sharing is rejected: no backend, remote tracking or cloud notifications by implication. If local transport cannot satisfy a requirement, document blocked scope and seek owner decision; never covertly monitor people.
-- **Verification and acceptance:** Test consent refusal/revocation, unauthorized member, shared device conflict, offline operation and data deletion; demonstrate supported local end-to-end workflow with consenting test accounts/devices. Apply the common acceptance contract above; record actual results in the version record.
+Removed by the owner on 2026-12-05 (family protection removed by the owner; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Consent-based family protection.
 
 #### 0.1.0.50 — REJECTED
 
 iOS / Apple Watch feasibility and implementation was explicitly rejected by the owner. No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap.
 
-#### 0.1.0.51 — Production readiness and distribution
+#### 0.1.0.51 — REMOVED
 
-**[Open full implementation specification for 0.1.0.51](../02-specifications/forward/v0.1.0.51.md)**
+Removed by the owner on 2026-12-05 (production readiness and distribution removed by the owner; only the owner's Garmin Fenix 7X and Samsung phone are in scope). No implementation, branch, release, substitute feature, or implied dependency is authorized. Preserve identifier as a reserved gap. Original title: Production readiness and distribution.
 
-- **Status / dependency:** APPROVED, PLANNED, not verified. Previous approved baseline: 0.1.0.49.
-- **Objective and deliverables:** Consolidate release acceptance: threat model, security review, dependency/licensing review, migration, reproducible builds, crash/recovery, soak, performance and accessibility; prepare Android and supported watch store artifacts and listings.
-- **Constraints and failure modes:** V48/V50 remain rejected. Do not claim store approval, universal compatibility, or physical verification without evidence; signing secrets remain outside repo; owner approves distribution.
-- **Verification and acceptance:** Run full regression, fault injection, hardware matrix, measured long-duration reliability, battery and latency gates; verify signed release artifacts and store-policy checklist. Release only after all mandatory evidence and owner acceptance. Apply the common acceptance contract above; record actual results in the version record.
-
-## Deferred or excluded scope
-
-Any unlisted product capability requires a new owner decision. This plan does not authorize changes to the baseline RC's historical evidence. The final approved target is 0.1.0.51.
+Any unlisted product capability requires a new owner decision. This plan does not authorize changes to the baseline RC's historical evidence. The final approved target is 0.1.0.47.

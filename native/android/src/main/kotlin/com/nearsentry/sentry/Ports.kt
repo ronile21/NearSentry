@@ -68,6 +68,9 @@ interface PrerequisitePort {
 
     /** Ids of required prerequisites that are currently not satisfied. */
     fun failingRequired(): List<String>
+
+    /** Whether Android airplane mode is currently on (diagnostic context for radio loss). */
+    fun airplaneModeOn(): Boolean = false
 }
 
 /** User-visible health surface (notifications). Must never show "healthy" when degraded. */
@@ -75,6 +78,10 @@ interface HealthNotifier {
     fun showStatus(state: NativeProtectionState, message: String)
     fun degraded(reason: String)
     fun clearDegraded()
+
+    /** Loud "is it you?" prompt that opens the authentication screen; must also work over the lock screen. */
+    fun showChallenge(windowMs: Long)
+    fun clearChallenge()
 }
 
 /** Persistence port. Writes must be durable before the call returns. */
@@ -87,6 +94,14 @@ interface SentryStore {
     fun armedIntended(): Boolean
     fun setArmedIntended(value: Boolean)
     fun nextRuntimeGeneration(): Int
+
+    /** Wall-clock seconds at which the owner declared flight mode; 0 when not in flight mode. Survives process death. */
+    fun flightStartedEpochSeconds(): Long
+    fun setFlightStartedEpochSeconds(value: Long)
+
+    /** True once the radio was actually observed off during the declared flight mode (persisted). */
+    fun flightRadioSeenOff(): Boolean
+    fun setFlightRadioSeenOff(value: Boolean)
 
     /**
      * Persisted counter identifying this phone-runtime incarnation for watch ordering.

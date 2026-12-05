@@ -166,6 +166,8 @@ object MonitoringNotification {
             NativeProtectionState.ALARM -> "NearSentry ALARM"
             NativeProtectionState.DEGRADED -> "NearSentry protection DEGRADED"
             NativeProtectionState.DISARMED -> "NearSentry protection is off"
+            NativeProtectionState.CHALLENGE -> "NearSentry: confirm it is you"
+            NativeProtectionState.FLIGHT -> "NearSentry FLIGHT MODE: separation is NOT monitored"
         }
         return NotificationCompat.Builder(context, AlarmController.MONITORING_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
@@ -235,8 +237,45 @@ class AndroidHealthNotifier(private val context: Context) : HealthNotifier {
         manager.cancel(DEGRADED_NOTIFICATION_ID)
     }
 
+    override fun showChallenge(windowMs: Long) {
+        val seconds = (windowMs / 1000).coerceAtLeast(1)
+        val open = PendingIntent.getActivity(
+            context,
+            CHALLENGE_REQUEST_CODE,
+            Intent(context, ChallengeActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, HEALTH_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle("Is it you? Confirm within $seconds s")
+            .setContentText("Bluetooth or airplane mode changed. Authenticate or the alarm will sound.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Bluetooth or airplane mode changed while NearSentry was protecting this phone. " +
+                        "Authenticate within $seconds seconds, otherwise the alarm will sound.",
+                ),
+            )
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setTimeoutAfter(windowMs)
+            .setFullScreenIntent(open, true)
+            .setContentIntent(open)
+            .build()
+        manager.notify(CHALLENGE_NOTIFICATION_ID, notification)
+    }
+
+    override fun clearChallenge() {
+        manager.cancel(CHALLENGE_NOTIFICATION_ID)
+    }
+
     companion object {
         const val HEALTH_CHANNEL = "nearsentry_health_v1"
         const val DEGRADED_NOTIFICATION_ID = 4103
+        const val CHALLENGE_NOTIFICATION_ID = 4104
+        private const val CHALLENGE_REQUEST_CODE = 1002
     }
 }

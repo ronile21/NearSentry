@@ -46,7 +46,11 @@ for adr in (root / "docs" / "03-decisions").glob("ADR-*.md"):
     if not re.search(r"^- Status:", adr.read_text(), re.M):
         errors.append(f"{adr.name}: missing Status")
 
-# Owner-approved forward plan: identifiers 0.1.0.2..0.1.0.51 exist exactly once, 48 and 50 are rejected.
+# Owner-approved forward plan. Identifiers 0.1.0.2..0.1.0.51 each appear exactly once and are never
+# renumbered. 48 and 50 are rejected; REMOVED_BY_OWNER were removed on 2026-12-05 (only the owner's
+# Garmin Fenix 7X and Samsung phone are in scope, ADR-0016). Everything else is approved.
+REJECTED = {48, 50}
+REMOVED_BY_OWNER = {22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 37, 38, 49, 51}
 plan = (root / "docs" / "05-versions" / "FORWARD_RELEASE_PLAN.md")
 if plan.exists():
     rows = re.findall(r"^\| (0\.1\.0\.(\d+)) \| .*? \| (.*?) \|$", plan.read_text(), re.M)
@@ -54,9 +58,19 @@ if plan.exists():
     if numbers != list(range(2, 52)):
         errors.append("FORWARD_RELEASE_PLAN.md index must list 0.1.0.2..0.1.0.51 in order exactly once")
     for _, n, status in rows:
-        rejected = "REJECTED" in status
-        if (int(n) in (48, 50)) != rejected:
-            errors.append(f"FORWARD_RELEASE_PLAN.md: 0.1.0.{n} status '{status}' contradicts the owner decision")
+        number = int(n)
+        expected = (
+            "REJECTED" if number in REJECTED
+            else "REMOVED" if number in REMOVED_BY_OWNER
+            else "APPROVED"
+        )
+        if expected not in status:
+            errors.append(f"FORWARD_RELEASE_PLAN.md: 0.1.0.{n} status '{status}' contradicts the owner decision ({expected})")
+        spec = root / "docs" / "02-specifications" / "forward" / f"v0.1.0.{n}.md"
+        if expected == "APPROVED" and not spec.exists():
+            errors.append(f"missing forward specification {spec.name}")
+        if expected != "APPROVED" and spec.exists():
+            errors.append(f"{spec.name} must not exist: 0.1.0.{n} is {expected}")
 
 if errors:
     print("Version/metadata consistency FAILED:")
