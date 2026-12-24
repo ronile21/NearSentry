@@ -1,5 +1,6 @@
 package com.nearsentry.sentry
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -110,6 +111,8 @@ class ProtectionTileService : TileService() {
         render(StatusSurfaces.last ?: StatusPresentation.of(SentryRuntime.get(applicationContext).state(), false))
     }
 
+    // The Intent overload is used only below Android 14, where the PendingIntent one does not exist.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         val coordinator = SentryRuntime.get(applicationContext)
         if (coordinator.state() == NativeProtectionState.DISARMED) {
