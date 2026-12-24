@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 python3 scripts/check-version-consistency.py
+python3 scripts/sync-agents.py --check
 python3 scripts/check-no-network.py
 python3 scripts/check-monkeyc-static.py
 

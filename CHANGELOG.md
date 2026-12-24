@@ -11,6 +11,7 @@ All notable NearSentry product releases are recorded here.
 - **Recovery and tools (0.1.0.32–0.1.0.36):** bidirectional protection switch, find phone from watch, find watch from phone, last known location, local incident map.
 - **Surfaces (0.1.0.39–0.1.0.47):** health card on the dashboard, home-screen widget, Quick Settings tile, watch UI refinements, six languages (en/he/ru/es/fr/de, RTL) on all phone screens, notifications, widget, tile and the watch, local reliability analytics, power counters, self-diagnostics with repair guidance, AES-GCM encrypted configuration backup with preview and rollback.
 - **Completion of 2026-12-24:** outcomes for find watch/phone, incident details, labels, deletion and filters, self check with statuses and history, reliability time window, place rules, shortcuts for widget and tile.
+- **Agents:** 15 permanent professional roles and 15 ANTI agents with a challenge protocol under `.agents/`, available in Claude Code through the generated `.claude/agents/`; CI checks pairs, paths and generated files.
 
 ### Fixed
 - Find-phone state could stay on after an alarm; the pre-alarm notification replaced the challenge notification; the test "stop alarm" button could reach a real alarm on the watch; the watch background process reset stored settings.

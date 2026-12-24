@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Version/metadata consistency
         run: python3 scripts/check-version-consistency.py
+      - name: Agent roles (pairs, paths, generated files)
+        run: python3 scripts/sync-agents.py --check
       - name: Local-first policy (no network permission)
         run: python3 scripts/check-no-network.py
       - name: Monkey C static sanity (syntax level, not a compiler)

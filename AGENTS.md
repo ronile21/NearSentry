@@ -119,7 +119,11 @@ Accepted ADRs are historical records. Supersede them with a new ADR instead of r
 
 ## Agent coordination
 
-Agent definitions live under `.agents/`.
+Agent definitions live under `.agents/`; the list and the usage are in `.agents/README.md`. Each professional role has an ANTI agent (`.agents/anti-<role>/`) that challenges its work under `.agents/context/CHALLENGE_PROTOCOL.md`.
+
+- Agents run only when the owner asks for them, or in a workflow the owner asked for. The default is one session that takes the roles in turn. When the owner says stop, stop everything.
+- Changes to protection, alarms, authentication, the watch protocol, permissions or stored data are challenged (`.agents/workflows/challenge.md`) before they are called done.
+- `.claude/agents/` is generated from `.agents/` by `scripts/sync-agents.py`; do not edit it by hand.
 
 Agents must:
 - stay within their declared scope unless explicitly delegated broader authority

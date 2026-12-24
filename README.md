@@ -25,7 +25,7 @@ NearSentry is an Android-first anti-loss / anti-theft application that monitors 
 - `native/android/` — Kotlin foreground runtime, Garmin adapter, persistence, alarm, native state engine, and Android-to-watch command bridge.
 - `watch/garmin/` — Connect IQ Fenix 7X companion app, foreground separation alarm, background phone-message service, and Garmin build resources.
 - `docs/` — product, design, specifications, ADRs, testing, operations, and permanent version history.
-- `.agents/` — repository-native autonomous engineering contracts.
+- `.agents/` — permanent agent roles: 15 professionals, each with an ANTI agent that challenges its work (`.agents/README.md`). `.claude/agents/` is generated from it.
 - `scripts/` — verification/bootstrap utilities.
 
 ## Development simulation
