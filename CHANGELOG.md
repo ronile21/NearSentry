@@ -7,16 +7,24 @@ All notable NearSentry product releases are recorded here.
 ### Added
 - **Advisory protection intelligence (0.1.0.2–0.1.0.11, ADR-0017):** signal/link evidence, loss assessment, risk scoring, opt-in bounded false-alarm reduction, opt-in adaptive learning, motion evidence, validated configuration, profiles, automatic profile rules, watch early warning (`WARN`).
 - **Alarm lifecycle and effects (0.1.0.12–0.1.0.15, ADR-0018):** one incident identity with a forward-only elevated pre-alarm stage, independent effect channels (flash, watch alert), fail-secure silent mode, effect preview, locked maximum profile.
-- **Security (0.1.0.16–0.1.0.21):** tamper observer, authorization matrix with single-use tickets, optional force-lock on theft alarm, phone-side HMAC transport authentication (default OFF, watch side blocked), hash-chained security journal.
+- **Security (0.1.0.16–0.1.0.21):** tamper observer, authorization matrix with single-use tickets, optional force-lock on theft alarm, authenticated phone-watch link with owner-verified pairing on both devices (ADR-0019), hash-chained security journal with filters and redacted export.
 - **Recovery and tools (0.1.0.32–0.1.0.36):** bidirectional protection switch, find phone from watch, find watch from phone, last known location, local incident map.
-- **Surfaces (0.1.0.39–0.1.0.47):** health card on the dashboard, home-screen widget, Quick Settings tile, watch UI refinements, six-language UI (en/he/ru/es/fr/de, RTL), local reliability analytics, power counters, self-diagnostics with repair guidance, AES-GCM encrypted configuration backup.
+- **Surfaces (0.1.0.39–0.1.0.47):** health card on the dashboard, home-screen widget, Quick Settings tile, watch UI refinements, six languages (en/he/ru/es/fr/de, RTL) on all phone screens, notifications, widget, tile and the watch, local reliability analytics, power counters, self-diagnostics with repair guidance, AES-GCM encrypted configuration backup with preview and rollback.
+- **Completion of 2026-12-24:** outcomes for find watch/phone, incident details, labels, deletion and filters, self check with statuses and history, reliability time window, place rules, shortcuts for widget and tile.
+
+### Fixed
+- Find-phone state could stay on after an alarm; the pre-alarm notification replaced the challenge notification; the test "stop alarm" button could reach a real alarm on the watch; the watch background process reset stored settings.
+- An incident interrupted by a restart could later be counted as recovered.
+- During an alarm or an "is it you?" countdown the action button is the first item on the dashboard.
+- CI: removed the crashing `setup-android` step.
 
 ### Changed
 - Unknown configuration values are now rejected instead of normalised; alarm volume is honoured; version metadata is 0.1.0.47.
 
 ### Known limits
-- No hardware evidence for any of the above. Garmin is not verified to expose RSSI or a charging state. Monkey C was not compiled; the Android APK build and lint were not run.
-- 0.1.0.19/0.1.0.20 are phone-side only. 0.1.0.43 covers the screens listed in its record.
+- No hardware evidence for any of the above. Garmin is not verified to expose RSSI or a charging state.
+- The debug APK builds. The watch app was compiled only against a substitute device definition; a real build needs the owner's Connect IQ SDK.
+- Translations were not reviewed by native speakers.
 
 ## [0.1.0.1] - Unreleased (engineering-complete release candidate; hardware validation pending)
 

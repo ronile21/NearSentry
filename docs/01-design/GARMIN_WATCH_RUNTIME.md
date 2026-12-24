@@ -171,4 +171,4 @@ For a recoverable separation alarm, confirmed reconnect clears the pending alarm
 
 - `FLIGHT` command (with `flightMs`): the watch shows FLIGHT in yellow and suppresses its own phone-disconnect alarm only until the window expires; after expiry normal disconnect handling resumes.
 - `autoClear`: when false (default) a returning phone does not clear a watch alarm and a repeated `ALARM` does not un-mute it; the watch follows the phone's state.
-- Implemented in `NearSentryState.mc`, `NearSentryController.mc`, `NearSentryServiceDelegate.mc`, `NearSentryView.mc`, with two new tests in `NearSentryProtocolTest.mc`. **Not compiled or run** in the engineering environment. Whether Connect IQ exposes a charging state is unverified (HV-RADIO-09).
+- Implemented in `NearSentryState.mc`, `NearSentryController.mc`, `NearSentryServiceDelegate.mc`, `NearSentryView.mc`, with two new tests in `NearSentryProtocolTest.mc`. Compiled with a substitute device definition; **not run** in the engineering environment. Whether Connect IQ exposes a charging state is unverified (HV-RADIO-09).

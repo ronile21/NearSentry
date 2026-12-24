@@ -19,7 +19,10 @@ class FeatureHub(
 ) {
     var features: FeatureSettings = FeatureSettings.fromJson(store.blob(FeatureSettings.KEY))
         private set
-    val incidents = IncidentLog(store)
+    val incidents = IncidentLog(store).apply {
+        // An incident left open by a dead process has an unknown result; it must never count as "recovered" later.
+        close("interrupted_by_restart", epochSeconds())
+    }
     val journal = SecurityJournal(store)
     val reliability = ReliabilityStats(store)
     val power = PowerStats(store)

@@ -10,6 +10,12 @@
 - `VIBRATE`
 - `WAKE_LOCK`
 - `USE_FULL_SCREEN_INTENT`
+- `RECEIVE_BOOT_COMPLETED`: protection is checked again after a restart (ADR-0015)
+- `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`: optional; only for the last known place of an incident and for place rules. Requested only when the owner switches on `recordLocation` or adds a place rule, never at start
+- `FOREGROUND_SERVICE_LOCATION`: lets the running monitoring service read the last known place. The service declares this type only when a location permission is granted; without it monitoring runs unchanged
+- Device admin `force-lock` (0.1.0.18): optional, granted by the owner in the system screen
+
+There is no `INTERNET` permission (`scripts/check-no-network.py`).
 
 ## Required at arm time
 

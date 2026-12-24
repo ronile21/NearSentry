@@ -70,7 +70,7 @@ ACK matching: confirmed when `epoch == phone epoch` and `seq` lies in `[firstSeq
 
 Delivery while the watch app is closed and the phone app is unreachable; Garmin may drop background messages. The watch's own foreground phone-disconnect detection and the five-minute background watchdog (`GARMIN_WATCH_RUNTIME.md`) remain independent of this protocol.
 
-## Forward additions (0.1.0.11, 0.1.0.32–0.1.0.34, 0.1.0.19/20)
+## Forward additions (0.1.0.11, 0.1.0.32–0.1.0.34)
 
 Untracked, best-effort phone → watch messages (never in `RELIABLE_COMMANDS`, never awaited, never change armed/alarm state, cleared by any state command):
 
@@ -83,4 +83,61 @@ State commands (`ARMED`, `DISARMED`, `ALARM`, `ALARM_STOP`, `FLIGHT`) may carry 
 
 Watch → phone `CONTROL` actions gain `FIND_PHONE` and `FIND_PHONE_STOP` (0.1.0.33). They use the same `wepoch`/`cseq` dedup; the phone rings a dedicated locate sound for ≤ 60 s, never during an ALARM.
 
-Authenticated transport (0.1.0.19/20, phone side only, default OFF): when enabled, messages carry `nonce` (8 random bytes, hex) and `mac` (first 16 bytes of HMAC-SHA256 over the sorted `key=value&…` canonical form without `mac`). Verdicts: `OK`, `MISSING`, `BAD`, `REPLAY`. After one valid MAC from the watch, unsigned inbound messages are rejected in every mode. `ENFORCE` is refused until watch support is recorded. **The watch does not implement MAC creation or checking; no key is transmitted.**
+### Fields added for effects and find (0.1.0.13, 0.1.0.33, 0.1.0.34)
+
+| Key | Sent with | Meaning |
+|---|---|---|
+| `alert` | state commands | `false`: no alarm or pre-alarm vibration on the watch. The alarm is always displayed. |
+| `tone` | state commands | `false`: no tone on the watch |
+
+Untracked commands: `FIND_STOP` ends the watch search; `RINGING` (with `warnMs`) and `RING_STOP` tell the watch what the phone really does after `FIND_PHONE`, so the watch shows ringing only when the phone rings.
+
+The phone treats an `ACK` of `FIND` as "the watch received it", never as "the owner heard it". No answer in 4 s is reported as unconfirmed.
+
+## Authenticated link (0.1.0.19 / 0.1.0.20, ADR-0019)
+
+Unpaired (default): the messages above, unchanged. Paired: every message except the pairing messages carries `mac`.
+
+`mac = hex(first 16 bytes of HMAC-SHA256(key, canonical))` with `canonical = DIR|name=value|name=value...`. `DIR` is `P2W` (phone to watch) or `W2P`. Only fields that are present are listed, in this order; numbers are decimal without a fraction, booleans are `true`/`false`:
+
+- `P2W`: `protocol, command, graceMs, reason, epoch, seq, autoClear, flightMs, warnMs, bidi, alert, tone`
+- `W2P`: `type, protocol, command, status, armed, knownEpoch, epoch, seq, action, wepoch, cseq`
+
+A paired receiver ignores every field that is not in its list.
+
+| Received on a paired link | Watch | Phone |
+|---|---|---|
+| valid MAC, newer | apply | apply; a control also needs `(wepoch, cseq)` newer than the persisted pair |
+| valid MAC, old | `ACK stale` | ignore |
+| no or wrong MAC | `ACK auth_rejected`, not applied. **Exception `ALARM`:** shown and sounded as unverified, no settings taken, replay window not moved | ignore, journal once per period |
+| key lost on the phone | - | ignore, show "key lost" |
+
+### Pairing
+
+Byte strings travel as lower-case hex. Public keys are 64 bytes: X then Y, each 32 bytes little-endian (the Connect IQ order). Nonces are 16 bytes. Time limit 120 s.
+
+| Step | Direction | Message |
+|---|---|---|
+| 1 | phone → watch | `PAIR_BEGIN` `pub`, `commit = SHA256("NSP1\|commit\|" + phonePub + phoneNonce)` |
+| 2 | watch → phone | `type=PAIR`, `step=REPLY`, `pub`, `nonce` |
+| 3 | phone → watch | `PAIR_NONCE` `nonce`; the watch checks `commit` first |
+| 4 | both | show the code: first 4 bytes (big-endian) of `SHA256("NSP1\|code\|" + phonePub + watchPub + phoneNonce + watchNonce)` modulo 1 000 000, six digits |
+| 5 | watch → phone | after START: `step=ACCEPT`, `proof = MAC(key, "W2P\|pair-accept")` |
+| 6 | phone → watch | after the owner confirmed on the phone and `proof` is valid: `PAIR_COMMIT`, `proof = MAC(key, "P2W\|pair-commit")` |
+
+`key = HMAC-SHA256(secret, "NSP1|key|" + phonePub + watchPub + phoneNonce + watchNonce)`, `secret` = X coordinate of the ECDH result. `PAIR_CANCEL` (phone) and `step=REFUSED` with `reason` (watch) end the attempt. If `PAIR_COMMIT` is lost, the first message signed with the new key completes the pairing on the watch.
+
+### Vectors (independent Python implementation; tested on the phone and in the watch test sources)
+
+| Item | Value |
+|---|---|
+| phonePub | `b7c83a792f38e1930abff7cdb97b9aec398fc1f9f13964cf0a22c4ee9c796eac5d2711e13e3aa1c640ca063d821bfe6082cbb4a1bc66559564a8335e0d7988c2` |
+| watchPub | `b60870ca8a89b5ac4cfa27af25eaf75909c904a86f5f0882824c3cf0decc17e57e6d8a0c6b54f87724498b7aba3d223db86fb4338fbaf6761d7afed1a9fa6252` |
+| secret | `4ac0655cf35dbbccbd4aa7b86f0f87148dd07657a8332e2e695ab575b967322b` |
+| phoneNonce / watchNonce | bytes `00..0f` / `10..1f` |
+| commit | `23ccf4570a8a0cfe0d01b8c51394752e725969fb8d673ea3cea0101cbe3c2038` |
+| code | `528354` |
+| key | `44d0a1dbdf3123b967bab0e277680b8e98496612abeb5eaac1a26188a85e5834` |
+| proof accept / commit | `f66e23c70585aa19badf6ce90fddb55a` / `97d1b802b0159be455a4e9a9b66c4a37` |
+| `P2W\|protocol=2\|command=ARMED\|graceMs=3000\|reason=test\|epoch=5\|seq=7\|autoClear=false\|bidi=false` | `b274f481baaf00ee63181f781d6b3126` |
+| `W2P\|type=CONTROL\|protocol=2\|armed=true\|action=STOP\|wepoch=3\|cseq=4` | `dc900ddbf9a517d51c1c3e38b1269866` |

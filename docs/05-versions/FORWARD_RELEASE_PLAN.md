@@ -4,7 +4,7 @@ Approval: 2026-11-27, project owner, ChatGPT NearSentry planning conversation. 3
 
 ## Implementation status (2026-12-05 session)
 
-Versions 0.1.0.2–0.1.0.21, 0.1.0.32–0.1.0.36 and 0.1.0.39–0.1.0.47 (34) have engineering implementations with automated tests and per-version records (`v0.1.0.N.md`). **None has hardware evidence.** 0.1.0.19/0.1.0.20 are complete on the phone side only; the watch-side verifier is blocked (see ADR-0018). Every per-version section below still describes the original approved scope.
+Versions 0.1.0.2–0.1.0.21, 0.1.0.32–0.1.0.36 and 0.1.0.39–0.1.0.47 (34) have engineering implementations with automated tests and per-version records (`v0.1.0.N.md`). **None has hardware evidence.** On 2026-12-24 the gaps recorded on 2026-12-05 were closed: the watch side of 0.1.0.19/0.1.0.20 (ADR-0019), full localization (0.1.0.43) and the missing screens; see the "Completed on 2026-12-24" part of each record. Every per-version section below still describes the original approved scope.
 
 ## Scope reduction (owner decision, 2026-12-05)
 

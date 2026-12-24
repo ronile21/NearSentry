@@ -14,7 +14,7 @@ Automated evidence only. "HW" means the requirement also needs real-device evide
 | FR-010 UI state/history | `sentry_models_test`, `protection_controller_test`, `protection_status_card_test` | HV-UI-01 |
 | FR-011 UI recreation must not disarm | `processRestartNeverRestoresAFalseProtectedState` (state is never silently PROTECTED), `armedIntentAndAnchorSurviveANewRepositoryInstance` | HV-LIFE-05 |
 | FR-012 reboot | `bootWhileArmedRevalidatesAndNotifies`, `bootThatCannotStartTheServiceStaysVisiblyDegraded`, `bootWhileDisarmedDoesNothing` | HV-REBOOT-01 |
-| FR-013 visible degradation | `unknownSignalDegradesVisibly`, `degradedNeverRaisesAFalseHealthyStatus`, `bluetoothDisabledDegradesAndRestorationRecovers`, `permissionRevocationInGraceDegrades`, `serviceStopWhileArmedDegrades`, `armingThatNeverCompletesTimesOutVisibly`, `healthTickDegradesWhenTheMonitorStopsAnswering`, `AndroidAdaptersTest.degradedNotificationIsPostedAndCleared`, `monitoringNotificationNeverClaimsProtectionWhenDegraded` | HV-DEGRADE-01..04 |
+| FR-013 visible degradation | `unknownSignalDegradesVisibly`, `degradedNeverRaisesAFalseHealthyStatus`, `lostPermissionDegradesAndRestorationRecovers`, `bluetoothOffWhileProtectedRaisesAChallengeInsteadOfSilentDegradation`, `permissionRevocationInGraceEscalatesToAlarm`, `serviceStopWhileArmedDegrades`, `armingThatNeverCompletesTimesOutVisibly`, `healthTickDegradesWhenTheMonitorStopsAnswering`, `AndroidAdaptersTest.degradedNotificationIsPostedAndCleared`, `monitoringNotificationNeverClaimsProtectionWhenDegraded` | HV-DEGRADE-01..04 |
 | FR-015 ordered watch sync | `WatchProtocolTest`, `WatchSynchronizationTest` (12 cases) | HV-WATCH-01..04 |
 | FR-016 watch authority | `watchStopCannotDismissAnActiveAlarm`, `watchStartIsRejectedWhileAlarmIsActive`, `duplicatedWatchControlIsAppliedOnce`, `staleWatchStopReplayCannotDisarmALaterSession` | HV-WATCH-05 |
 | FR-017 monotonic enforcement | `DeadlineTimerTest`, `alarmIsNotDelayedByEarlierDeepSleep` | HV-DOZE-01 |
@@ -36,7 +36,7 @@ Automated evidence only. "HW" means the requirement also needs real-device evide
 | FR-027 find/location/map | `FeatureIntegrationTest.watchFindPhone*`, `findWatch*`, `locationIsRecordedOnlyWhenOptedIn`, `BidirectionalAndProtocolTest`, `feature_screens_test` | HV-INT-33a..36a |
 | FR-028 surfaces never overstate | `StatusSurfacesTest`, `dashboard_screen_test` | HV-UI-02..04 |
 | FR-029 backup | `ConfigBackupTest`, `FeatureIntegrationTest.backupRestoreIsRefusedWhileProtectedAndWorksWhenDisarmed` | HV-INT-47a |
-| FR-030 localization | `l10n_test` | HV-UI-05 |
+| FR-030 localization | `l10n_test`, `layout_test` | HV-UI-05, HV-WATCH-10 |
 | 0.1.0.18 phone lock | `FeatureIntegrationTest.phoneLock*` | HV-INT-18a |
-| 0.1.0.19/20 transport auth (phone side) | `TransportAuthTest` | HV-AUTH-T1/T2 (blocked: no watch side) |
+| FR-031 authenticated link (0.1.0.19/20) | `LinkCryptoVectorTest`, `SecureLinkTest`, watch `NearSentryProtocolTest.mc` (compiled, not executed), `feature_screens_test` | HV-AUTH-T1..T4 |
 | 0.1.0.44–46 analytics, power, self check | `InsightsTest`, `feature_screens_test` | HV-INT-44a, 46a, HV-BATT-01 |

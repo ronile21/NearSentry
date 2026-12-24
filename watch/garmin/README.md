@@ -31,7 +31,11 @@ The app also receives these phone commands:
 - `DISARMED`
 - `ALARM`
 - `ALARM_STOP`
+- `FLIGHT`, `WARN`, `FIND`, `FIND_STOP`, `RINGING`, `RING_STOP`
 - `TEST_ALARM`
+- `PAIR_BEGIN`, `PAIR_NONCE`, `PAIR_COMMIT`, `PAIR_CANCEL`
+
+See `docs/02-specifications/WATCH_PROTOCOL.md`. During pairing the watch shows six digits: START accepts them, BACK refuses. The texts follow the watch language (English, Hebrew, Russian, Spanish, French, German).
 
 A Connect IQ background service registers for phone-app messages. When armed it also registers Garmin's minimum periodic background check (five minutes). If that background check sees the phone disconnected, it requests an application wake and marks an alarm pending.
 
@@ -82,4 +86,4 @@ monkeyc -f monkey-test.jungle -o build/NearSentry-test.prg -y "$CIQ_DEVELOPER_KE
 monkeydo build/NearSentry-test.prg fenix7x -t
 ```
 
-These tests and the watch sources could **not** be compiled or run in the engineering environment (the Fenix 7X device definition needs an authenticated SDK Manager download). `scripts/check-monkeyc-static.py` performs a syntax-level sanity check only. Compilation and the on-device cases in `docs/06-operations/HARDWARE_VALIDATION_PLAN.md` remain required.
+The sources and tests compile in the engineering environment with the Connect IQ 8.4.1 compiler and a **substitute** device definition (the real Fenix 7X definition needs an authenticated SDK Manager download). That build cannot be installed on a watch and the tests were not run. Compilation and the on-device cases in `docs/06-operations/HARDWARE_VALIDATION_PLAN.md` remain required.

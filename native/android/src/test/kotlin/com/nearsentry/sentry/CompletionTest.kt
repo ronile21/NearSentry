@@ -189,6 +189,19 @@ class CompletionTest {
     }
 
     @Test
+    fun anIncidentCutOffByARestartIsNeverCountedAsRecovered() {
+        val r = Rig()
+        r.armAndProtect()
+        r.emit(AnchorStatus.ABSENT)
+        assertEquals(NativeProtectionState.GRACE, r.state)
+        r.restartProcess()
+        val incident = r.coordinator.incidents().single()
+        assertEquals("interrupted_by_restart", incident["outcome"])
+        assertEquals(null, incident["durationMs"])
+        assertEquals(0, r.coordinator.incidentMetrics(0)["recovered"])
+    }
+
+    @Test
     fun aPlaceRuleUsesTheCurrentPlaceOnlyWhenItIsKnown() {
         val r = Rig(startEpochSeconds = 100_000L)
         val rule = mapOf("kind" to "geofence", "profileId" to "home", "radiusM" to 200, "useCurrentLocation" to true)

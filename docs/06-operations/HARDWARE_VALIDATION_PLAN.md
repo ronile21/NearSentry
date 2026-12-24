@@ -128,18 +128,21 @@ Every case below is UNVERIFIED. No claim of device behaviour for these versions 
 | HV-INT-16a | (0.1.0.16) While armed switch notifications off / change the clock | Visible finding within one health tick (≤ 30 s) and degradation as before |
 | HV-INT-17a | (0.1.0.17) Run each STRONG action in the matrix (disarm, weaken, backup export/restore, delete data, phone-lock change) | Each asks for fingerprint/PIN; cancel changes nothing |
 | HV-INT-18a | (0.1.0.18) Grant device admin; enable; trigger an alarm | Screen locks when the alarm starts; revoke the grant ⇒ setting reports not granted; no lock without opt-in |
-| HV-AUTH-T1 | (0.1.0.19) (Only after a watch-side verifier exists) pair, enable SIGN_ONLY then ENFORCE; inject a forged control | Forged/unsigned controls rejected and journaled |
-| HV-AUTH-T2 | (0.1.0.20) As HV-AUTH-T1 with a captured and replayed control | Replay rejected |
+| HV-AUTH-T1 | (0.1.0.19) Protection off; Tools, Secure watch link; pair with the watch app open; compare the digits; confirm on both | Same six digits on both screens; both report paired; arming and alarms work afterwards |
+| HV-AUTH-T3 | (0.1.0.19) Start pairing and refuse on the watch; repeat and wait 2 minutes | No key on either side; reason shown |
+| HV-AUTH-T4 | (0.1.0.19) While paired clear the app data of the phone app, then separate | The watch still alarms and marks it as unverified; pairing again works |
+| HV-AUTH-T2 | (0.1.0.20) While paired send a control from a second, unpaired installation of the watch app (or resend a captured one) | Ignored and journaled; protection state unchanged |
 | HV-INT-21a | (0.1.0.21) Run a separation, dismiss, open Security journal | Entries present with integrity passed |
 | HV-INT-32a | (0.1.0.32) Walk away from the phone with only the watch; then switch the setting off and repeat | Watch alarms; with the setting off it shows "Phone-loss alarm OFF" and does not alarm |
 | HV-INT-33a | (0.1.0.33) Press UP on the watch with the phone in a bag | Phone rings loudly; stops on the second press, in the app or after 60 s |
-| HV-INT-34a | (0.1.0.34) Tap "Ring" with the watch nearby, then with the watch app closed | Watch vibrates/beeps; closed app shows the wake request |
-| HV-INT-35a | (0.1.0.35) Enable, separate, open Incidents | Incident shows the last known location and accuracy; nothing recorded when off |
+| HV-INT-34a | (0.1.0.34) Tap "Ring" with the watch nearby, with the watch app closed and with the watch out of range | Watch vibrates/beeps; the app shows received, not confirmed or unreachable accordingly |
+| HV-INT-35a | (0.1.0.35) Enable (allow and then refuse the location permission), arm, lock the phone, separate, open Incidents | Position with age, accuracy and source; with the permission refused monitoring runs normally and no place is stored |
 | HV-INT-36a | (0.1.0.36) Open Incidents with ≥ 2 located incidents | Points plotted, newest highlighted, no network traffic |
 | HV-UI-02 | (0.1.0.39) Open the dashboard in each state | No green/healthy presentation outside PROTECTED without findings |
 | HV-UI-03 | (0.1.0.40) Add the widget; arm, separate, kill the app | Widget follows the state; after process death the age keeps counting |
 | HV-UI-04 | (0.1.0.41) Add the tile; tap while off, while protected, during an alarm | Arms; opens the app; opens the app |
 | HV-WATCH-09 | (0.1.0.42) Review the watch screen in each state on the Fenix 7X | Text fits, nothing overlaps, states unambiguous |
+| HV-WATCH-10 | (0.1.0.43) Set the watch to Hebrew and Russian; open the app | Letters are displayed and Hebrew reads right to left; otherwise record which strings fail |
 | HV-UI-05 | (0.1.0.43) Switch each language; check Hebrew RTL layout on the phone | Screens readable, no clipping |
 | HV-INT-44a | (0.1.0.44) Use for a day; open Reliability | Plausible numbers; reset works |
 | HV-BATT-01 | (0.1.0.45) Armed for 8 h; compare battery use with and without the features | Record real drain (not measurable here) |

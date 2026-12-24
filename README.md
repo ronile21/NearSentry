@@ -4,7 +4,7 @@ NearSentry is an Android-first anti-loss / anti-theft application that monitors 
 
 ## Current version
 
-`v0.0.0.1` — first NearSentry MVP version.
+`0.1.0.47` (file `VERSION`): engineering-complete, not yet validated on the real phone and watch. The first MVP was `v0.0.0.1`. What each version contains: `docs/05-versions/`. What must be tested on the devices: `docs/06-operations/HARDWARE_VALIDATION_PLAN.md`.
 
 ## Implemented product flow
 

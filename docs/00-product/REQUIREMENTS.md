@@ -34,8 +34,9 @@
 - **FR-026** A hash-chained local journal and a tamper observer make undermining visible; neither claims prevention.
 - **FR-027** Find phone/find watch, last known location and the local incident map are local-only conveniences, never alarms.
 - **FR-028** Widget, tile and dashboard never present protection as healthy outside the native PROTECTED state without findings.
-- **FR-029** Configuration backup is encrypted, validated on restore, and excludes journal, incidents and locations.
-- **FR-030** The UI offers English, Hebrew (RTL), Russian, Spanish, French and German for the documented screens.
+- **FR-029** Configuration backup is encrypted, validated on restore, and excludes the trusted watch, the pairing key, journal and incidents.
+- **FR-030** The UI offers English, Hebrew (RTL), Russian, Spanish, French and German on the phone screens, notifications, widget, tile and the watch.
+- **FR-031** The owner can pair phone and watch with a code comparison on both screens; a paired link accepts only authenticated, non-replayed messages, and a failed verification never silences an alarm (ADR-0019).
 
 ## Non-functional requirements
 
