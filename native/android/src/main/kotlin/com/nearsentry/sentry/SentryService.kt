@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -24,13 +25,7 @@ class SentryService : Service() {
         super.onCreate()
         runtime = SentryRuntime.get(applicationContext)
 
-        val message = runtime.snapshot()["message"]?.toString().orEmpty()
-        ServiceCompat.startForeground(
-            this,
-            AlarmController.MONITORING_NOTIFICATION_ID,
-            MonitoringNotification.build(this, runtime.state(), message),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        enterForeground()
         ContextCompat.registerReceiver(
             this,
             bluetoothReceiver,
@@ -45,8 +40,27 @@ class SentryService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        runtime.startMonitoringIfArmed()
+        if (intent?.action == ACTION_REFRESH_TYPE) enterForeground() else runtime.startMonitoringIfArmed()
         return START_STICKY
+    }
+
+    /**
+     * The location type is added only when the owner granted a location permission. Android may refuse it (for example
+     * after a restart from the background): then monitoring runs exactly as before, without location.
+     */
+    private fun enterForeground() {
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        val notification = MonitoringNotification.build(this, runtime.state())
+        val id = AlarmController.MONITORING_NOTIFICATION_ID
+        if (AndroidLocationSource(this).capability() == LocationCapability.AVAILABLE) {
+            try {
+                ServiceCompat.startForeground(this, id, notification, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                return
+            } catch (error: Exception) {
+                Log.w("NearSentryService", "Location type refused: ${error.javaClass.simpleName}")
+            }
+        }
+        ServiceCompat.startForeground(this, id, notification, base)
     }
 
     override fun onDestroy() {
@@ -59,4 +73,13 @@ class SentryService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val ACTION_REFRESH_TYPE = "com.nearsentry.sentry.REFRESH_TYPE"
+
+        /** Called by the visible app after a location permission change, while the service is already running. */
+        fun refreshType(context: Context) {
+            context.startService(Intent(context, SentryService::class.java).setAction(ACTION_REFRESH_TYPE))
+        }
+    }
 }

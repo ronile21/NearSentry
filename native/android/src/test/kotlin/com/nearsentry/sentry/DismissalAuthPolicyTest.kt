@@ -40,7 +40,7 @@ class DismissalAuthPolicyTest {
             BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
         )
         val messages = codes.map { DismissalAuthPolicy.describeUnavailable(it) }
-        assertEquals(codes.size, messages.toSet().size)
-        assertTrue(messages.first().contains("screen lock"))
+        assertEquals("only the missing screen lock has its own instruction", R.string.ns_auth_none_enrolled, messages.first())
+        assertEquals(setOf(R.string.ns_auth_unavailable), messages.drop(1).toSet())
     }
 }

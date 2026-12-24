@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.RemoteViews
+import androidx.annotation.StringRes
 
 /**
  * Presentation of the protection state on surfaces that cannot run the app UI (0.1.0.40 widget, 0.1.0.41 tile).
@@ -20,20 +21,25 @@ import android.widget.RemoteViews
  * finding and a healthy journal. Every other state is shown as what it is. [trusted] is false whenever the
  * surface must not look reassuring.
  */
-data class StatusPresentation(val label: String, val detail: String, val trusted: Boolean, val active: Boolean) {
+data class StatusPresentation(
+    @StringRes val label: Int,
+    @StringRes val detail: Int,
+    val trusted: Boolean,
+    val active: Boolean,
+) {
     companion object {
-        fun of(state: NativeProtectionState, degradedReason: String?, attention: Boolean): StatusPresentation = when (state) {
+        /** Never carries a reason code or a device name: these surfaces are visible to anyone holding the phone. */
+        fun of(state: NativeProtectionState, attention: Boolean): StatusPresentation = when (state) {
             NativeProtectionState.PROTECTED ->
-                if (attention) StatusPresentation("Protected - check", "Open NearSentry: something needs attention", false, true)
-                else StatusPresentation("Protected", "Watch in range", true, true)
-            NativeProtectionState.DISARMED -> StatusPresentation("Off", "Not protecting", false, false)
-            NativeProtectionState.ARMING -> StatusPresentation("Starting", "Checking the watch", false, true)
-            NativeProtectionState.GRACE -> StatusPresentation("Watch lost", "Alarm is about to start", false, true)
-            NativeProtectionState.ALARM -> StatusPresentation("ALARM", "Open NearSentry to dismiss", false, true)
-            NativeProtectionState.DEGRADED ->
-                StatusPresentation("Not protected", degradedReason?.take(40) ?: "Monitoring degraded", false, true)
-            NativeProtectionState.CHALLENGE -> StatusPresentation("Is it you?", "Authenticate now", false, true)
-            NativeProtectionState.FLIGHT -> StatusPresentation("Flight mode", "Separation is NOT monitored", false, true)
+                if (attention) StatusPresentation(R.string.ns_state_check, R.string.ns_state_check_about, false, true)
+                else StatusPresentation(R.string.ns_state_protected, R.string.ns_state_protected_about, true, true)
+            NativeProtectionState.DISARMED -> StatusPresentation(R.string.ns_state_off, R.string.ns_state_off_about, false, false)
+            NativeProtectionState.ARMING -> StatusPresentation(R.string.ns_state_starting, R.string.ns_state_starting_about, false, true)
+            NativeProtectionState.GRACE -> StatusPresentation(R.string.ns_state_lost, R.string.ns_state_lost_about, false, true)
+            NativeProtectionState.ALARM -> StatusPresentation(R.string.ns_state_alarm, R.string.ns_state_alarm_about, false, true)
+            NativeProtectionState.DEGRADED -> StatusPresentation(R.string.ns_state_degraded, R.string.ns_state_degraded_about, false, true)
+            NativeProtectionState.CHALLENGE -> StatusPresentation(R.string.ns_state_challenge, R.string.ns_state_challenge_about, false, true)
+            NativeProtectionState.FLIGHT -> StatusPresentation(R.string.ns_state_flight, R.string.ns_state_flight_about, false, true)
         }
     }
 }
@@ -62,15 +68,16 @@ class ProtectionWidget : AppWidgetProvider() {
         // The process may be new (widget refresh after reboot): bind the runtime so the surface follows reality.
         val coordinator = SentryRuntime.get(context)
         SentryRuntime.bindSurfaces(context)
-        val presentation = StatusSurfaces.last ?: StatusPresentation.of(coordinator.state(), null, false)
+        val presentation = StatusSurfaces.last ?: StatusPresentation.of(coordinator.state(), false)
         for (id in ids) manager.updateAppWidget(id, views(context, presentation))
     }
 
     companion object {
         fun views(context: Context, p: StatusPresentation): RemoteViews {
+            val words = NativeText.context(context)
             val v = RemoteViews(context.packageName, R.layout.nearsentry_widget)
-            v.setTextViewText(R.id.nearsentry_widget_label, p.label)
-            v.setTextViewText(R.id.nearsentry_widget_detail, p.detail)
+            v.setTextViewText(R.id.nearsentry_widget_label, words.getString(p.label))
+            v.setTextViewText(R.id.nearsentry_widget_detail, words.getString(p.detail))
             v.setTextColor(R.id.nearsentry_widget_label, if (p.trusted) Color.parseColor("#1B5E20") else Color.parseColor("#B71C1C"))
             // Age since the last update, counted by the launcher even if this process is gone: a stale
             // "Protected" cannot look fresh.
@@ -94,7 +101,7 @@ class ProtectionWidget : AppWidgetProvider() {
 class ProtectionTileService : TileService() {
     override fun onStartListening() {
         SentryRuntime.bindSurfaces(applicationContext)
-        render(StatusSurfaces.last ?: StatusPresentation.of(SentryRuntime.get(applicationContext).state(), null, false))
+        render(StatusSurfaces.last ?: StatusPresentation.of(SentryRuntime.get(applicationContext).state(), false))
     }
 
     override fun onClick() {
@@ -119,7 +126,10 @@ class ProtectionTileService : TileService() {
     private fun render(p: StatusPresentation) {
         val tile = qsTile ?: return
         tile.label = "NearSentry"
-        tile.subtitle = p.label
+        val words = NativeText.context(this)
+        val label = words.getString(p.label)
+        if (android.os.Build.VERSION.SDK_INT >= 29) tile.subtitle = label else tile.label = label
+        tile.contentDescription = "NearSentry, $label, ${words.getString(p.detail)}"
         tile.state = if (p.active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.icon = Icon.createWithResource(this, android.R.drawable.ic_lock_idle_lock)
         tile.updateTile()

@@ -41,6 +41,7 @@ class NearSentryBackgroundTransmitListener extends Communications.ConnectionList
     }
 }
 
+(:background)
 module NearSentryTransport {
     function ackPayload(command, status, data) {
         var payload = {
@@ -55,45 +56,34 @@ module NearSentryTransport {
         var seq = NearSentryProtocol.echo(data, "seq");
         if (epoch != null) { payload["epoch"] = epoch; }
         if (seq != null) { payload["seq"] = seq; }
-        return payload;
+        return NearSentryAuth.sign(payload);
     }
 
     function controlPayload(action) {
-        return {
+        return NearSentryAuth.sign({
             "type" => "CONTROL",
             "protocol" => 2,
             "action" => action,
             "armed" => NearSentryState.isArmed(),
             "wepoch" => NearSentryProtocol.watchEpoch(),
             "cseq" => NearSentryProtocol.nextControlSeq()
-        };
+        });
     }
 
-    function sendControl(action) as Void {
+    // Foreground only: the background process ends after its one transmission (see sendBackgroundAck).
+    (:typecheck(disableBackgroundCheck))
+    function transmit(payload, label) as Void {
         try {
-            Communications.transmit(
-                controlPayload(action),
-                {},
-                new NearSentryTransmitListener("CONTROL_" + action)
-            );
+            Communications.transmit(payload, {}, new NearSentryTransmitListener(label));
         } catch (error) {
-            System.println("NearSentry CONTROL transmit failed: " + error);
+            System.println("NearSentry transmit failed: " + label + " " + error);
         }
     }
 
-    function sendAck(command, status, data) as Void {
-        try {
-            Communications.transmit(
-                ackPayload(command, status, data),
-                {},
-                new NearSentryTransmitListener(command)
-            );
-        } catch (error) {
-            System.println("NearSentry ACK transmit failed: " + error);
-        }
-    }
+    function sendControl(action) as Void { transmit(controlPayload(action), action); }
 
-    (:background)
+    function sendAck(command, status, data) as Void { transmit(ackPayload(command, status, data), command); }
+
     function sendBackgroundAck(command, status, data, exitData) as Void {
         try {
             Communications.transmit(

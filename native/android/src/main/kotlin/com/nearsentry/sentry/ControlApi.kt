@@ -111,10 +111,26 @@ class ControlApi(private val coordinator: ProtectionCoordinator) {
 
         // ---- 0.1.0.12 - 0.1.0.47 (ADR-0018)
         "queryFeatures" -> ControlResult.Value(coordinator.features())
-        "queryJournal" -> ControlResult.Value(mapOf("entries" to coordinator.journal(), "intact" to coordinator.journalIntact()))
+        "queryJournal" -> ControlResult.Value(
+            coordinator.queryJournal(
+                args["type"] as? String, args["text"] as? String, (args["days"] as? Number)?.toInt() ?: 0,
+            ),
+        )
+        "exportJournal" -> ControlResult.NeedsAuth(AuthAction.EXPORT_JOURNAL) { coordinator.exportJournal() }
         "queryIncidents" -> ControlResult.Value(coordinator.incidents())
+        "labelIncident" -> ControlResult.Value(
+            coordinator.labelIncident(args["id"] as? String ?: "", (args["label"] as? String)?.takeIf { it.isNotEmpty() }),
+        )
+        "deleteIncident" -> {
+            val id = args["id"] as? String ?: ""
+            ControlResult.NeedsAuth(AuthAction.DELETE_DATA) { coordinator.deleteIncident(id) }
+        }
+        "startDiagnostics" -> { coordinator.startDiagnostics(); ControlResult.Value(null) }
         "queryDiagnostics" -> ControlResult.Value(coordinator.diagnostics())
-        "queryReliability" -> ControlResult.Value(coordinator.reliabilityReport() + ("power" to coordinator.powerReport()))
+        "queryReliability" -> ControlResult.Value(
+            coordinator.reliabilityReport() + ("power" to coordinator.powerReport()) +
+                ("window" to coordinator.incidentMetrics((args["days"] as? Number)?.toInt() ?: 0)),
+        )
 
         "updateFeatures" -> {
             val values = args.filterKeys { it != "_" }
@@ -130,12 +146,18 @@ class ControlApi(private val coordinator: ProtectionCoordinator) {
         "setLanguage" -> ControlResult.Value(coordinator.setLanguage(args["code"] as? String ?: ""))
         "previewEffects" -> { coordinator.previewEffects(); ControlResult.Value(null) }
         "findWatch" -> { coordinator.findWatch(); ControlResult.Value(null) }
+        "findWatchStop" -> { coordinator.stopFindWatch(); ControlResult.Value(null) }
         "findPhoneStop" -> { coordinator.findPhone(false); ControlResult.Value(null) }
 
         "exportBackup" -> {
             val passphrase = args["passphrase"] as? String ?: ""
             ControlResult.NeedsAuth(AuthAction.EXPORT_BACKUP) { coordinator.exportBackup(passphrase) }
         }
+
+        // Reads only; the values shown come from the owner's own file and passphrase.
+        "previewRestore" -> ControlResult.Value(
+            coordinator.previewRestore(args["backup"] as? String ?: "", args["passphrase"] as? String ?: ""),
+        )
 
         "restoreBackup" -> {
             val backup = args["backup"] as? String ?: ""
@@ -145,15 +167,11 @@ class ControlApi(private val coordinator: ProtectionCoordinator) {
 
         "deleteData" -> ControlResult.NeedsAuth(AuthAction.DELETE_DATA) { coordinator.deleteStoredData(); null }
 
-        // Enforcing transport authentication is stricter; only the weaker direction needs the owner.
-        "setTransportMode" -> {
-            val mode = args["mode"] as? String ?: "off"
-            if (mode.equals("off", ignoreCase = true)) {
-                ControlResult.NeedsAuth(AuthAction.WEAKEN_SETTINGS) { coordinator.setTransportMode(mode) }
-            } else {
-                ControlResult.Value(coordinator.setTransportMode(mode))
-            }
-        }
+        // 0.1.0.19 (ADR-0019): starting needs the owner; confirming is only possible inside that bounded pairing.
+        "beginPairing" -> ControlResult.NeedsAuth(AuthAction.PAIR_WATCH) { coordinator.beginPairing(); null }
+        "confirmPairing" -> ControlResult.Value(coordinator.confirmPairing())
+        "cancelPairing" -> { coordinator.cancelPairing(); ControlResult.Value(null) }
+        "unpairWatch" -> ControlResult.NeedsAuth(AuthAction.UNPAIR_WATCH) { coordinator.unpairWatch(); null }
 
         else -> ControlResult.Unknown(method)
     }

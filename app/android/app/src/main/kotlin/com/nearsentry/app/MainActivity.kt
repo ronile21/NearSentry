@@ -1,20 +1,28 @@
 package com.nearsentry.app
 
 import android.Manifest
-import android.app.NotificationManager
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
 import android.bluetooth.BluetoothAdapter
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
+import com.nearsentry.sentry.AuthAction
 import com.nearsentry.sentry.ControlApi
 import com.nearsentry.sentry.ControlResult
 import com.nearsentry.sentry.DismissalAuthenticator
 import com.nearsentry.sentry.DismissalOutcome
 import com.nearsentry.sentry.NativeProtectionState
 import com.nearsentry.sentry.ProtectionCoordinator
+import com.nearsentry.sentry.ProtectionTileService
+import com.nearsentry.sentry.ProtectionWidget
 import com.nearsentry.sentry.SentryRuntime
+import com.nearsentry.sentry.SentryService
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -26,9 +34,14 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            pendingPermissionResult?.success(true)
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            val refused = granted.filterValues { !it }.keys
+            pendingPermissionResult?.success(refused.isEmpty())
             pendingPermissionResult = null
+            // Android no longer shows its dialog after repeated refusals: only its settings page can still fix it.
+            if (refused.isNotEmpty() && refused.none { shouldShowRequestPermissionRationale(it) }) openAppSettings()
+            val location = granted[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (location && runtime.state() != NativeProtectionState.DISARMED) SentryService.refreshType(this)
             runtime.publishSnapshot()
         }
 
@@ -68,14 +81,12 @@ class MainActivity : FlutterFragmentActivity() {
                     "declareFlightMode" -> authenticateThen(
                         result,
                         required = NativeProtectionState.PROTECTED,
-                        title = "Declare flight / sleep mode",
-                        subtitle = "NearSentry will NOT monitor separation until you end it",
+                        prompt = AuthAction.DECLARE_FLIGHT,
                     ) { runtime.declareFlightMode() }
                     "confirmChallenge" -> authenticateThen(
                         result,
                         required = NativeProtectionState.CHALLENGE,
-                        title = "Confirm it is you",
-                        subtitle = "NearSentry will switch to flight mode (separation is not monitored)",
+                        prompt = AuthAction.CONFIRM_CHALLENGE,
                     ) { runtime.confirmChallenge() }
                     "endFlightMode" -> {
                         runtime.endFlightMode()
@@ -86,6 +97,9 @@ class MainActivity : FlutterFragmentActivity() {
                         startActivity(com.nearsentry.sentry.AndroidPhoneLocker(this).grantIntent())
                         result.success(null)
                     }
+                    // 0.1.0.40 / 0.1.0.41: Android shows its own dialog; false = this phone or launcher has none.
+                    "requestPinWidget" -> result.success(requestPinWidget())
+                    "requestAddTile" -> result.success(requestAddTile())
                     "requestPrerequisiteAction" ->
                         handlePrerequisiteAction(call.argument<String>("id").orEmpty(), result)
                     "simulate" -> {
@@ -126,7 +140,7 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(false)
             return
         }
-        DismissalAuthenticator(this).authenticate { outcome ->
+        DismissalAuthenticator(this, AuthAction.DISMISS_ALARM).authenticate { outcome ->
             when (outcome) {
                 DismissalOutcome.Success -> {
                     runtime.authenticatedDismissal()
@@ -163,7 +177,7 @@ class MainActivity : FlutterFragmentActivity() {
             result.error("AUTH_BUSY", "Another authentication is already in progress", null)
             return
         }
-        DismissalAuthenticator(this, needs.authAction.title, needs.authAction.subtitle)
+        DismissalAuthenticator(this, needs.authAction)
             .authenticate { outcome ->
                 when (outcome) {
                     DismissalOutcome.Success -> {
@@ -200,15 +214,14 @@ class MainActivity : FlutterFragmentActivity() {
     private fun authenticateThen(
         result: MethodChannel.Result,
         required: NativeProtectionState,
-        title: String,
-        subtitle: String,
+        prompt: AuthAction,
         action: () -> Unit,
     ) {
         if (runtime.state() != required) {
             result.success(false)
             return
         }
-        DismissalAuthenticator(this, title, subtitle).authenticate { outcome ->
+        DismissalAuthenticator(this, prompt).authenticate { outcome ->
             when (outcome) {
                 DismissalOutcome.Success -> try {
                     action()
@@ -225,6 +238,36 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun requestPinWidget(): Boolean {
+        val manager = AppWidgetManager.getInstance(this)
+        if (!manager.isRequestPinAppWidgetSupported) return false
+        return manager.requestPinAppWidget(ComponentName(this, ProtectionWidget::class.java), null, null)
+    }
+
+    private fun requestAddTile(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, ProtectionTileService::class.java), "NearSentry",
+            Icon.createWithResource(this, android.R.drawable.ic_lock_idle_lock), mainExecutor,
+        ) { }
+        return true
+    }
+
+    private fun openAppSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+        )
+    }
+
+    private fun requestPermissions(permissions: List<String>, result: MethodChannel.Result) {
+        if (pendingPermissionResult != null) {
+            result.success(false)
+            return
+        }
+        pendingPermissionResult = result
+        permissionLauncher.launch(permissions.toTypedArray())
+    }
+
     private fun handlePrerequisiteAction(id: String, result: MethodChannel.Result) {
         when (id) {
             "bluetoothPermission", "notificationPermission" -> {
@@ -235,13 +278,25 @@ class MainActivity : FlutterFragmentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     permissions += Manifest.permission.POST_NOTIFICATIONS
                 }
-                if (permissions.isEmpty()) {
-                    result.success(true)
-                } else {
-                    pendingPermissionResult = result
-                    permissionLauncher.launch(permissions.toTypedArray())
+                val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                when {
+                    missing.isNotEmpty() -> requestPermissions(missing, result)
+                    id == "notificationPermission" -> {
+                        // The permission is there but notifications were switched off in Android settings.
+                        startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                        )
+                        result.success(true)
+                    }
+                    else -> result.success(true)
                 }
             }
+
+            // Asked only when the owner turns on a location feature (0.1.0.10 / 0.1.0.35).
+            "locationPermission" -> requestPermissions(
+                listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), result,
+            )
 
             "bluetoothEnabled" -> {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
@@ -250,14 +305,6 @@ class MainActivity : FlutterFragmentActivity() {
 
             "batteryOptimization" -> {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                result.success(true)
-            }
-
-            "notifications" -> {
-                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                }
-                startActivity(intent)
                 result.success(true)
             }
 

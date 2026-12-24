@@ -11,8 +11,9 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * 0.1.0.47 - encrypted configuration backup. AES-256-GCM, key from the owner's passphrase through PBKDF2-HMAC-SHA256.
- * The backup contains configuration only (settings, features, profiles, rules, anchor id); it never contains the
- * journal, telemetry, locations, incidents or any biometric material. A wrong passphrase or a modified file fails
+ * The backup contains configuration only (settings, features, profiles, rules, calibration); it never contains the
+ * trusted watch or its pairing key, the journal, telemetry, incidents or any biometric material. Location RULES are
+ * configuration, so the places they name are inside the encrypted part. A wrong passphrase or a modified file fails
  * authentication of the GCM tag and restores nothing. Exporting and restoring both require authentication.
  */
 object ConfigBackup {
@@ -35,8 +36,6 @@ object ConfigBackup {
                 .put("sensitivity", s.sensitivity.name.lowercase()).put("falseAlarmReduction", s.falseAlarmReduction)
                 .put("extensionMaxMs", s.extensionMaxMs).put("adaptiveSensitivity", s.adaptiveSensitivity)
                 .put("alarmVolumePercent", s.alarmVolumePercent))
-            .put("anchorId", store.anchorId() ?: JSONObject.NULL)
-            .put("anchorName", store.anchorName() ?: JSONObject.NULL)
         val docs = JSONObject()
         for (key in DOCUMENT_KEYS) store.blob(key)?.let { docs.put(key, it) }
         payload.put("documents", docs)
@@ -77,7 +76,16 @@ object ConfigBackup {
      * Validates every value with the same [ConfigValidator] used for live changes BEFORE writing anything,
      * so a hostile or damaged backup cannot install out-of-range values. Returns the number of documents restored.
      */
-    fun restore(store: SentryStore, backup: String, passphrase: String): Int {
+    fun restore(store: SentryStore, backup: String, passphrase: String): Int = apply(store, prepare(store, backup, passphrase))
+
+    /** A completely validated restore that has not touched the store yet. */
+    class Prepared internal constructor(
+        val before: SentrySettings,
+        val settings: SentrySettings,
+        internal val documents: Map<String, String>,
+    )
+
+    fun prepare(store: SentryStore, backup: String, passphrase: String): Prepared {
         val payload = decrypt(backup, passphrase)
         val settingsJson = payload.optJSONObject("settings") ?: throw BackupException("missing_settings")
         val values = mutableMapOf<String, Any?>()
@@ -106,13 +114,49 @@ object ConfigBackup {
             if (key !in DOCUMENT_KEYS) throw BackupException("unknown_document:$key")
             runCatching { JSONObject(docs.getString(key)) }.getOrNull() ?: throw BackupException("bad_document:$key")
         }
-        store.saveSettings(restored)
-        var count = 0
-        for (key in DOCUMENT_KEYS) {
-            if (docs.has(key)) { store.saveBlob(key, docs.getString(key)); count++ }
-        }
-        return count
+        return Prepared(current, restored, DOCUMENT_KEYS.filter { docs.has(it) }.associateWith { docs.getString(it) })
     }
+
+    /** All or nothing: a failing write puts back every value written before it. */
+    fun apply(store: SentryStore, prepared: Prepared): Int {
+        val previous = prepared.documents.keys.associateWith { store.blob(it) }
+        try {
+            for ((key, value) in prepared.documents) store.saveBlob(key, value)
+            store.saveSettings(prepared.settings)
+        } catch (_: Exception) {
+            runCatching { store.saveSettings(prepared.before) }
+            for ((key, value) in previous) runCatching { store.saveBlob(key, value ?: "{}") }
+            throw BackupException("write_failed_rolled_back")
+        }
+        return prepared.documents.size
+    }
+
+    /** 0.1.0.47: what a restore would change, for the owner to read before confirming. Nothing is written. */
+    fun preview(store: SentryStore, backup: String, passphrase: String): List<Map<String, Any?>> {
+        val prepared = prepare(store, backup, passphrase)
+        val old = summary(prepared.before)
+        val new = summary(prepared.settings)
+        val rows = new.filter { (k, v) -> old[k] != v }
+            .map { (k, v) -> mapOf<String, Any?>("field" to k, "from" to old[k].toString(), "to" to v.toString()) }
+            .toMutableList()
+        for ((key, value) in prepared.documents) {
+            if (key == FeatureSettings.KEY) {
+                val before = FeatureSettings.fromJson(store.blob(key)).toMap()
+                FeatureSettings.fromJson(value).toMap().filter { (k, v) -> before[k] != v }
+                    .forEach { (k, v) -> rows += mapOf("field" to k, "from" to before[k].toString(), "to" to v.toString()) }
+            } else if (store.blob(key) != value) {
+                rows += mapOf("field" to key, "from" to "current", "to" to "backup")
+            }
+        }
+        return rows
+    }
+
+    private fun summary(s: SentrySettings): Map<String, Any> = linkedMapOf(
+        "graceSeconds" to s.graceSeconds, "soundEnabled" to s.soundEnabled, "vibrationEnabled" to s.vibrationEnabled,
+        "alarmClearPolicy" to s.alarmClearPolicy, "sensitivity" to s.sensitivity.name.lowercase(),
+        "falseAlarmReduction" to s.falseAlarmReduction, "extensionMaxMs" to s.extensionMaxMs,
+        "adaptiveSensitivity" to s.adaptiveSensitivity, "alarmVolumePercent" to s.alarmVolumePercent,
+    )
 
     private fun key(passphrase: String, salt: ByteArray, iterations: Int): SecretKeySpec {
         val spec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, 256)

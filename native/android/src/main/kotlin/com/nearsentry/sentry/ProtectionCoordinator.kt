@@ -36,9 +36,10 @@ class ProtectionCoordinator(
     private val location: LocationSource = NoLocationSource,
     private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     phoneLocker: PhoneLocker = NoPhoneLocker,
+    secretVault: SecretVault = NoSecretVault,
 ) {
     /** 0.1.0.12-0.1.0.47 feature layer (ADR-0018). */
-    private val hub = FeatureHub(store, clock, scheduler, alarm, location, phoneLocker, epochSeconds)
+    private val hub = FeatureHub(store, clock, scheduler, alarm, location, phoneLocker, epochSeconds, secretVault)
     private var uncleanStartPending = store.armedIntended() && store.flightStartedEpochSeconds() == 0L
 
     /**
@@ -74,6 +75,9 @@ class ProtectionCoordinator(
     private var pendingWatchTimer: Cancellable? = null
     private var watchSync = "idle"
     private val controlDeduplicator = WatchProtocol.ControlDeduplicator()
+    private val pairing = LinkPairing(hub.transport, clock, scheduler, ::sendPairing, ::onPairingChanged)
+    private val findWatchTracker = FindWatchTracker(clock, scheduler) { publishSnapshot() }
+    private val rejectionNotedAtMs = mutableMapOf<String, Long>()
 
     private class PendingWatchCommand(
         val command: String,
@@ -104,6 +108,9 @@ class ProtectionCoordinator(
         } else if (store.armedIntended()) {
             degradedReason = "process_restarted_revalidation_required"
             lastMessage = "Protection runtime requires revalidation after process restart"
+        }
+        hub.onLocatingEnded = {
+            sendWatchCommand("RING_STOP", requestOpen = false, reason = "phone_quiet", allowInSimulation = true)
         }
         scheduleWatchListenerRegistration(0)
     }
@@ -173,9 +180,16 @@ class ProtectionCoordinator(
             "airplaneMode" to prerequisites.airplaneModeOn(),
             "alarmClearPolicy" to store.settings().alarmClearPolicy,
             "prerequisites" to prerequisites.snapshot(),
+            "observationAgeMs" to observationAgeMs(),
+            "locationPermission" to location.capability().name.lowercase(),
+            "link" to hub.transport.status() + ("pairing" to pairing.status()),
+            "findWatch" to findWatchTracker.status(),
         ) + intelligence.snapshot(clock.elapsedMs()) +
             hub.snapshot(clock.elapsedMs(), engine.state, engine.graceDeadlineMs)
     }
+
+    private fun observationAgeMs(): Long? =
+        lastObservationAtMs.takeIf { it > 0L }?.let { (clock.elapsedMs() - it).coerceAtLeast(0) }
 
     fun publishSnapshot() {
         eventSink?.invoke(mapOf("type" to "snapshot", "payload" to snapshot()))
@@ -195,7 +209,7 @@ class ProtectionCoordinator(
     private fun notifySurfaces() {
         val listener = surfaceListener ?: return
         val presentation = StatusPresentation.of(
-            engine.state, degradedReason, hub.tamper.isNotEmpty() || !hub.journal.verify().ok,
+            engine.state, hub.tamper.isNotEmpty() || !hub.journal.verify().ok,
         )
         if (presentation == lastSurface) return
         lastSurface = presentation
@@ -299,8 +313,11 @@ class ProtectionCoordinator(
     fun updateFeatures(values: Map<String, Any?>) {
         val before = hub.features
         hub.updateFeatures(values)
-        // The watch learns the bidirectional switch from the next state command; send it now.
-        if (before.bidirectional != hub.features.bidirectional && engine.state == NativeProtectionState.PROTECTED &&
+        // The watch learns its own switches from the next state command; send it now.
+        val now = hub.features
+        val watchSwitchChanged = before.bidirectional != now.bidirectional ||
+            before.watchAlert != now.watchAlert || before.watchSound != now.watchSound
+        if (watchSwitchChanged && engine.state == NativeProtectionState.PROTECTED &&
             !store.settings().simulationMode
         ) {
             sendWatchCommand("ARMED", requestOpen = false, reason = "features_updated")
@@ -332,13 +349,91 @@ class ProtectionCoordinator(
 
     /** 0.1.0.34: ask the watch to vibrate and show a bounded "find me" notice. */
     fun findWatch() {
-        sendWatchCommand("FIND", requestOpen = true, reason = "find_watch", allowInSimulation = false)
+        check(!store.anchorId().isNullOrBlank()) { "Choose a trusted watch first" }
+        check(!store.settings().simulationMode) { "Not available in simulation mode" }
+        check(engine.state != NativeProtectionState.ALARM) { "The alarm is already running on the watch" }
+        check(findWatchTracker.mayStart()) { "Wait a few seconds before ringing again" }
+        // Registered before sending, so an immediate transport failure is attributed to this request.
+        findWatchTracker.started(watchSeq + 1)
+        sendWatchCommand("FIND", requestOpen = true, reason = "find_watch")
         hub.note("find_watch", "requested")
+    }
+
+    /** Cancels only the find notice; it cannot touch an alarm (the watch handles FIND_STOP as advisory). */
+    fun stopFindWatch() {
+        sendWatchCommand("FIND_STOP", requestOpen = false, reason = "find_cancelled")
+        findWatchTracker.stopped()
     }
 
     fun journal(): List<Map<String, Any?>> = hub.journal.recent()
 
     fun journalIntact(): Boolean = hub.journal.verify().ok
+
+    fun queryJournal(type: String?, text: String?, days: Int): Map<String, Any?> {
+        val since = if (days <= 0) 0L else epochSeconds() - days * 86_400L
+        return mapOf(
+            "entries" to hub.journal.query(type, text, since, SecurityJournal.MAX_ENTRIES),
+            "types" to hub.journal.types(), "intact" to journalIntact(),
+            "capacity" to SecurityJournal.MAX_ENTRIES,
+        )
+    }
+
+    fun exportJournal(): String {
+        hub.note("journal", "exported")
+        return hub.journal.exportRedacted(appVersion)
+    }
+
+    fun labelIncident(id: String, label: String?): Boolean = hub.incidents.label(id, label)
+
+    fun deleteIncident(id: String): Boolean {
+        val removed = hub.incidents.delete(id)
+        if (removed) hub.note("data", "incident_deleted")
+        return removed
+    }
+
+    fun incidentMetrics(days: Int): Map<String, Any?> =
+        IncidentMetrics.report(hub.incidents.all(), epochSeconds(), days, IncidentLog.MAX_ENTRIES)
+
+    // -------------------------------------------------- secure watch link (ADR-0019)
+
+    /** The caller authenticated the owner. Only while protection is off, so pairing can never disturb an incident. */
+    fun beginPairing() {
+        check(engine.state == NativeProtectionState.DISARMED) { "Switch protection off before pairing the watch" }
+        check(!store.settings().simulationMode) { "Not available in simulation mode" }
+        val anchor = store.anchorId()
+        check(!anchor.isNullOrBlank()) { "Choose a trusted watch first" }
+        pairing.begin(anchor)
+    }
+
+    fun confirmPairing(): Boolean = pairing.confirm()
+
+    fun cancelPairing() = pairing.cancel()
+
+    /** Tells the watch with a signed message first, then forgets the key. The caller authenticated the owner. */
+    fun unpairWatch() {
+        check(engine.state == NativeProtectionState.DISARMED) { "Switch protection off before removing the link" }
+        if (!hub.transport.paired) return
+        sendWatchCommand("UNPAIR", requestOpen = false, reason = "owner_unpaired")
+        hub.transport.forget()
+        hub.note("transport", "unpaired")
+        publishSnapshot()
+    }
+
+    private fun sendPairing(payload: Map<String, Any>, open: Boolean) {
+        watch.send(store.anchorId(), payload, open) { status ->
+            scheduler.postDelayed(0) {
+                lastWatchAppStatus = status
+                publishSnapshot()
+            }
+        }
+    }
+
+    private fun onPairingChanged(event: String) {
+        hub.note("transport", "pairing_$event")
+        // The first signed message: brings the watch in step with this phone, also after a lost key left it alarming.
+        if (event == "paired") sendWatchCommand("DISARMED", requestOpen = false, reason = "paired")
+        publishSnapshot()
+    }
 
     fun incidents(): List<Map<String, Any?>> = hub.incidents.all().asReversed().map { it.toMap() }
 
@@ -346,7 +441,13 @@ class ProtectionCoordinator(
 
     fun powerReport(): Map<String, Any?> = hub.power.report(clock.elapsedMs())
 
-    fun diagnostics(): List<Map<String, Any?>> = hub.diagnostics(
+    /** 0.1.0.46: asks the watch and the monitor for fresh evidence; the caller reads [diagnostics] shortly after. */
+    fun startDiagnostics() {
+        pingWatch()
+        if (store.armedIntended() && !store.settings().simulationMode) monitor.refresh()
+    }
+
+    fun diagnostics(): Map<String, Any?> = hub.diagnostics(
         DiagnosticInputs(
             prerequisites = prerequisites.snapshot(),
             anchorEnrolled = !store.anchorId().isNullOrBlank(),
@@ -358,6 +459,9 @@ class ProtectionCoordinator(
             signalCapability = intelligence.signal.state(clock.elapsedMs()).capability.name.lowercase(),
             motionCapability = intelligence.motionCapability().name.lowercase(),
             locationCapability = location.capability().name.lowercase(),
+            serviceHealthy = serviceHealthy,
+            lastObservationAgeMs = observationAgeMs(),
+            simulation = store.settings().simulationMode,
         ),
     )
 
@@ -373,9 +477,15 @@ class ProtectionCoordinator(
         hub.authorizedConfigChange(store.settings().configRevision)
         hub.note("backup", "restored:$restored")
         intelligence.reloadDocuments()
+        hub.reloadFeatures()
+        engine.autoClearAlarm = store.settings().alarmClearPolicy == AlarmClearPolicy.AUTO_CLEAR
+        applyEffectiveGrace()
         publishSnapshot()
         return restored
     }
+
+    fun previewRestore(backup: String, passphrase: String): List<Map<String, Any?>> =
+        ConfigBackup.preview(store, backup, passphrase)
 
     /** Deletes incident history, journal and analytics (never settings or protection state). */
     fun deleteStoredData() {
@@ -383,20 +493,19 @@ class ProtectionCoordinator(
         hub.journal.clear()
         hub.reliability.reset()
         hub.power.reset()
+        hub.clearDiagnosticRuns()
         hub.note("data", "deleted")
         publishSnapshot()
     }
 
     fun setLanguage(code: String): Boolean {
         val ok = hub.setLanguage(code)
-        if (ok) publishSnapshot()
-        return ok
-    }
-
-    fun setTransportMode(mode: String): Boolean {
-        val parsed = runCatching { TransportAuth.Mode.valueOf(mode.uppercase()) }.getOrNull() ?: return false
-        val ok = hub.transport.setMode(parsed)
-        if (ok) hub.note("transport", "mode:" + parsed.name.lowercase())
+        if (ok) {
+            // Redraw what Android shows outside the app in the new language.
+            if (store.armedIntended()) notifier.showStatus(engine.state, lastMessage)
+            lastSurface = null
+            publishSnapshot()
+        }
         return ok
     }
 
@@ -429,6 +538,7 @@ class ProtectionCoordinator(
             intelligence.commitBook(next)
             applyEffectiveGrace()
             recordNote("profile_selected", id ?: "none", if (automatic) "auto_profile_rule" else "user")
+            hub.note("profile", "selected:" + (id ?: "none") + if (automatic) ":auto" else "")
             if (engine.state == NativeProtectionState.PROTECTED && !store.settings().simulationMode) {
                 sendWatchCommand("ARMED", requestOpen = false, reason = "profile_selected")
             }
@@ -453,6 +563,7 @@ class ProtectionCoordinator(
         }
         // Editing the ACTIVE profile mid-incident must not change the running incident.
         intelligence.commitBook(next)
+        hub.note("profile", if (id == null) "created" else "edited:$id")
         if (!incidentRunning()) applyEffectiveGrace()
         publishSnapshot()
     }
@@ -461,6 +572,7 @@ class ProtectionCoordinator(
         val active = intelligence.book.active()
         if (active?.id == id && active.locked) throw IllegalStateException("Authenticate to leave ${active.name}")
         intelligence.commitBook(intelligence.book.delete(id))
+        hub.note("profile", "deleted:$id")
         if (!incidentRunning()) applyEffectiveGrace()
         publishSnapshot()
     }
@@ -482,11 +594,14 @@ class ProtectionCoordinator(
             priority = (values["priority"] as? Number)?.toInt() ?: 0,
         )
         intelligence.commitRules(intelligence.rules.upsert(rule, intelligence.book))
+        // The kind only: a rule's coordinates never enter the journal.
+        hub.note("rule", "saved:" + rule.kind.name.lowercase())
         publishSnapshot()
     }
 
     fun deleteRule(id: String) {
         intelligence.commitRules(intelligence.rules.remove(id))
+        hub.note("rule", "deleted")
         publishSnapshot()
     }
 
@@ -495,6 +610,7 @@ class ProtectionCoordinator(
             throw RuleException("profile", "Unknown fallback profile")
         }
         intelligence.commitRules(intelligence.rules.copy(enabled = enabled, fallbackProfileId = fallbackProfileId))
+        hub.note("rule", if (enabled) "automation_on" else "automation_off")
         publishSnapshot()
     }
 
@@ -535,6 +651,20 @@ class ProtectionCoordinator(
         require(id.isNotBlank()) { "Anchor id is required" }
         val descriptor = availableAnchors().firstOrNull { it["id"] == id }
             ?: throw IllegalStateException("Selected anchor is not currently available")
+        val current = store.anchorId()
+        // The running monitor follows one device; replacing it needs a fresh, deliberate arming.
+        check(current.isNullOrBlank() || current == id || engine.state == NativeProtectionState.DISARMED) {
+            "Switch protection off before changing the trusted device"
+        }
+        if (current != id) {
+            pairing.cancel("anchor_changed")
+            if (hub.transport.belongsToOther(id)) {
+                // The key belongs to the previous watch; the new one has to be paired by the owner.
+                hub.transport.forget()
+                hub.note("transport", "unpaired_anchor_changed")
+            }
+            hub.note("anchor", if (current.isNullOrBlank()) "enrolled" else "replaced")
+        }
         store.saveAnchor(id, descriptor["name"].toString())
         watchListenAttempt = 0
         scheduleWatchListenerRegistration(0)
@@ -558,6 +688,7 @@ class ProtectionCoordinator(
             throw IllegalStateException("A trusted anchor must be enrolled before arming")
         }
 
+        pairing.cancel("protection_started")
         store.setArmedIntended(true)
         hub.note("arm", "requested")
         transition(NativeEngineEvent(NativeEventType.ARM, clock.elapsedMs()), "arm", "user")
@@ -622,6 +753,7 @@ class ProtectionCoordinator(
             "declare_flight",
             "owner_authenticated",
         )
+        hub.note("auth", "flight_declared")
     }
 
     /** The owner answered the "is it you?" challenge with a successful authentication. */
@@ -632,6 +764,7 @@ class ProtectionCoordinator(
             "challenge_confirmed",
             "owner_authenticated",
         )
+        hub.note("auth", "challenge_confirmed")
     }
 
     /** The owner ends flight mode (more protection, so no authentication is needed). */
@@ -967,11 +1100,22 @@ class ProtectionCoordinator(
 
     fun pingWatch() = sendWatchCommand("PING", false, "manual_ping", allowInSimulation = true)
 
-    fun testWatchAlarm() =
+    fun testWatchAlarm() {
+        requireNoIncident()
         sendWatchCommand("TEST_ALARM", true, "manual_test", allowInSimulation = true)
+    }
 
-    fun stopWatchAlarm() =
-        sendWatchCommand("ALARM_STOP", false, "manual_test_stop", allowInSimulation = true)
+    /** Ends a TEST alarm only. ALARM_STOP also switches the watch off, so it is never sent while protection runs. */
+    fun stopWatchAlarm() {
+        requireNoIncident()
+        val command = if (engine.state == NativeProtectionState.DISARMED) "ALARM_STOP" else "ARMED"
+        sendWatchCommand(command, false, "manual_test_stop", allowInSimulation = true)
+    }
+
+    private fun requireNoIncident() =
+        check(engine.state == NativeProtectionState.DISARMED || engine.state == NativeProtectionState.PROTECTED) {
+            "The watch alarm can only be tested while protection is off or healthy"
+        }
 
     // ------------------------------------------------------------- observations
 
@@ -1316,29 +1460,63 @@ class ProtectionCoordinator(
     // ------------------------------------------------------------ watch inbound
 
     private fun handleWatchInbound(payload: Map<String, Any?>) {
-        val verdict = hub.transport.verify(payload)
-        if (!hub.transport.accepts(verdict)) {
-            lastWatchAppStatus = "watch:rejected_" + verdict.name.lowercase()
-            hub.note("transport", "rejected_" + verdict.name.lowercase())
+        val type = payload["type"]?.toString()?.uppercase()
+        if (type == "PAIR") {
+            // Carries its own proofs and is ignored unless the owner started a pairing on this phone.
+            pairing.onWatchMessage(payload)
             publishSnapshot()
             return
         }
-        when (payload["type"]?.toString()?.uppercase()) {
+        val verdict = hub.transport.verify(payload)
+        if (verdict != TransportAuth.Verdict.OK) {
+            rejectWatchMessage(verdict.name.lowercase())
+            return
+        }
+        when (type) {
             "ACK" -> {
                 val ack = WatchProtocol.parseAck(payload)
                 lastWatchAck = "${ack.command} / ${ack.status} / armed=${ack.armed ?: "unknown"}"
+                if (ack.command == "FIND") findWatchTracker.onAck(ack.seq, ack.status)
+                if (ack.status == "auth_rejected") {
+                    // The watch is paired and could not verify us: the command was NOT applied.
+                    lastWatchAppStatus = "watch:auth_rejected"
+                    noteRejection("watch_refused_phone")
+                    publishSnapshot()
+                    return
+                }
                 lastWatchAppStatus = "watch:ack_received"
                 if (ack.status == "stale") resyncWatchEpoch(payload) else confirmPendingWatchCommand(ack)
             }
 
             "CONTROL" -> handleWatchControl(payload)
-            else -> lastWatchAck = payload.toString()
+            else -> lastWatchAck = "unrecognized message"
         }
         publishSnapshot()
     }
 
+    private fun rejectWatchMessage(code: String) {
+        lastWatchAppStatus = "watch:rejected_$code"
+        noteRejection("rejected_$code")
+        publishSnapshot()
+    }
+
+    /** At most one entry per reason and window, so a flood of forged messages cannot push out older evidence. */
+    private fun noteRejection(code: String) {
+        val now = clock.elapsedMs()
+        val last = rejectionNotedAtMs[code]
+        if (last != null && now - last < REJECTION_NOTE_INTERVAL_MS) return
+        rejectionNotedAtMs[code] = now
+        hub.note("transport", code)
+    }
+
     private fun handleWatchControl(payload: Map<String, Any?>) {
-        if (!controlDeduplicator.accept(payload)) {
+        if (hub.transport.paired) {
+            if (!hub.transport.acceptControl(payload)) {
+                lastWatchAppStatus = "watch:control_duplicate_ignored"
+                noteRejection("rejected_replay")
+                return
+            }
+        } else if (!controlDeduplicator.accept(payload)) {
             lastWatchAppStatus = "watch:control_duplicate_ignored"
             return
         }
@@ -1351,6 +1529,13 @@ class ProtectionCoordinator(
             "FIND_PHONE" -> {
                 val ok = hub.findPhone(true, engine.state)
                 lastWatchAppStatus = if (ok) "watch:find_phone_started" else "watch:find_phone_refused"
+                // The watch shows what the phone really does; "ringing" means started, not heard.
+                if (ok) {
+                    sendWatchCommand("RINGING", requestOpen = false, reason = "phone_ringing", allowInSimulation = true)
+                } else {
+                    val why = if (engine.state == NativeProtectionState.ALARM) "refused_alarm" else "refused_disabled"
+                    sendWatchCommand("RING_STOP", requestOpen = false, reason = why, allowInSimulation = true)
+                }
             }
             "FIND_PHONE_STOP" -> {
                 hub.findPhone(false, engine.state)
@@ -1489,6 +1674,13 @@ class ProtectionCoordinator(
         transmitToWatch(command, reason, requestOpen, seq)
     }
 
+    private fun noticeMs(command: String): Long = when (command) {
+        "WARN" -> intelligence.earlyWarning.ttlMs
+        "FIND" -> FIND_WATCH_MS
+        "RINGING" -> FeatureHub.LOCATE_MAX_MS
+        else -> 0L
+    }
+
     private fun transmitToWatch(command: String, reason: String, requestOpen: Boolean, seq: Int) {
         val payload = WatchProtocol.outbound(
             command = command,
@@ -1498,13 +1690,16 @@ class ProtectionCoordinator(
             seq = seq,
             autoClear = engine.autoClearAlarm,
             flightMs = if (command == "FLIGHT") FLIGHT_MAX_SECONDS * 1000L else 0L,
-            warnMs = if (command == "WARN") intelligence.earlyWarning.ttlMs else if (command == "FIND") FIND_WATCH_MS else 0L,
+            warnMs = noticeMs(command),
             bidirectional = hub.features.bidirectional,
+            watchAlert = hub.features.watchAlert,
+            watchSound = hub.features.watchSound,
         )
         hub.power.watchMessage()
         watch.send(store.anchorId(), hub.transport.sign(payload), requestOpen) { status ->
             scheduler.postDelayed(0) {
                 lastWatchAppStatus = status
+                if (command == "FIND") findWatchTracker.onTransport(seq, status)
                 publishSnapshot()
             }
         }
@@ -1597,6 +1792,7 @@ class ProtectionCoordinator(
         /** A declared flight/sleep mode is bounded; afterwards the owner is challenged again. */
         const val FLIGHT_MAX_SECONDS = 24L * 60 * 60
         const val FIND_WATCH_MS = 8_000L
+        const val REJECTION_NOTE_INTERVAL_MS = 10L * 60 * 1000
         const val FLIGHT_MESSAGE = "FLIGHT MODE: separation from the trusted device is NOT monitored"
         const val WATCH_ACK_TIMEOUT_MS = 4_000L
         const val WATCH_MAX_ATTEMPTS = 3

@@ -1,3 +1,4 @@
+using Toybox.Application as Application;
 using Toybox.Background as Background;
 using Toybox.Communications as Communications;
 using Toybox.System as System;
@@ -17,80 +18,43 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             return;
         }
 
-        if (command == "FIND") {
-            // The foreground app vibrates and shows it; in the background only wake the user-visible app.
-            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "FIND WATCH");
-            requestWake("NearSentry: phone is looking for this watch");
-            Background.exit(null);
+        if (NearSentryProtocol.isPairing(command)) {
+            // The owner has to compare digits, so pairing only runs in the open app.
+            if (command.equals("PAIR_BEGIN")) {
+                requestWake(Rez.Strings.WakePair);
+                Background.exit(data);
+            } else {
+                Background.exit(null);
+            }
             return;
         }
 
-        if (command == "WARN") {
-            // Advisory early warning: stored for the view, no state change, no ACK.
-            NearSentryState.setWarningFor(
-                NearSentryState.warnMsFrom(data),
-                NearSentryState.reasonFrom(data)
-            );
-            Background.exit(null);
+        var decision = NearSentryProtocol.receive(command, data);
+        var status = decision[0];
+        data = decision[1];
+        if (data == null) {
+            if (status.equals("auth_rejected")) { NearSentryState.setWarningFor(60000, "auth_rejected"); }
+            NearSentryTransport.sendBackgroundAck(command, status, msg.data, null);
             return;
         }
 
-        // Stale or duplicated messages are acknowledged but never applied.
-        if (NearSentryProtocol.admit(data) == NearSentryProtocol.ADMIT_STALE) {
-            NearSentryTransport.sendBackgroundAck(command, "stale", data, null);
-            return;
+        if (command.equals("WARN")) {
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), NearSentryState.reasonFrom(data));
+        } else if (command.equals("FIND")) {
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "find_watch");
+            requestWake(Rez.Strings.WakeFind);
+        } else if (command.equals("FIND_STOP")) {
+            NearSentryState.clearWarning();
+        } else if (command.equals("UNPAIR")) {
+            NearSentryAuth.forget();
+        } else if (!command.equals("RINGING") && !command.equals("RING_STOP")) {
+            NearSentryState.apply(command, data);
+            if (command.equals("ALARM") || command.equals("TEST_ALARM")) { requestWake(Rez.Strings.WakeAlarm); }
         }
 
-        NearSentryState.setLastCommand(command);
-        NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
-        NearSentryState.setBidirectionalFrom(data);
-        var autoClear = NearSentryState.autoClearFrom(data);
-        if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
-
-        if (command == "FLIGHT") {
-            NearSentryState.setArmed(true);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            NearSentryState.setFlightFor(NearSentryState.flightMsFrom(data));
-            NearSentryState.setLastReason("phone_flight_mode");
-            NearSentryBackgroundPolicy.sync(true);
-        } else if (command == "ARMED") {
-            NearSentryState.clearFlight();
-            NearSentryState.setArmed(true);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            NearSentryState.setLastReason("phone_armed");
-            NearSentryBackgroundPolicy.sync(true);
-        } else if (command == "DISARMED" || command == "ALARM_STOP") {
-            NearSentryState.clearFlight();
-            NearSentryState.setArmed(false);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            NearSentryState.setLastReason("phone_disarmed");
-            NearSentryBackgroundPolicy.sync(false);
-        } else if (command == "ALARM" || command == "TEST_ALARM") {
-            NearSentryState.clearFlight();
-            NearSentryState.setAlarmPending(true);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(
-                command == "ALARM" && NearSentryState.isAutoClear()
-            );
-            NearSentryState.setLastReason(
-                NearSentryState.reasonFrom(data).length() > 0
-                    ? NearSentryState.reasonFrom(data)
-                    : "phone_alarm"
-            );
-            requestWake("NearSentry alarm - open app");
-        }
-
-        // The foreground receives `data` through onBackgroundData and must not
-        // re-run admission: this delegate already recorded the message.
-        NearSentryTransport.sendBackgroundAck(
-            command, "background_received", data, data
-        );
+        // The app receives `data` through onBackgroundData and must not check it again: this delegate already
+        // verified and recorded the message.
+        NearSentryTransport.sendBackgroundAck(command, "background_received", msg.data, data);
     }
 
     function onTemporalEvent() as Void {
@@ -112,7 +76,7 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
             NearSentryState.setAlarmMuted(false);
             NearSentryState.setAlarmRecoverable(NearSentryState.isAutoClear());
             NearSentryState.setLastReason("background_phone_disconnected");
-            requestWake("NearSentry: phone disconnected");
+            requestWake(Rez.Strings.WakeLost);
             Background.exit({
                 "command" => "ALARM",
                 "reason" => "background_phone_disconnected"
@@ -125,7 +89,7 @@ class NearSentryServiceDelegate extends System.ServiceDelegate {
 
     function requestWake(message) as Void {
         try {
-            Background.requestApplicationWake(message);
+            Background.requestApplicationWake(Application.loadResource(message));
         } catch (error) {
             System.println("NearSentry wake request failed: " + error);
         }

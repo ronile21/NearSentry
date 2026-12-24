@@ -48,6 +48,23 @@ module NearSentryProtocol {
         return ADMIT_STALE;
     }
 
+    // One decision for every phone message, in the app and in the background: [status, data to apply or null].
+    //
+    // An ALARM that fails verification still sounds (authentication must never be a way to silence an alarm), but
+    // without its settings and without moving the replay window.
+    function receive(command, data) {
+        if (!NearSentryAuth.accepts(data)) {
+            if (command.equals("ALARM")) {
+                return ["unverified", { "command" => "ALARM", "reason" => "unverified_alarm" }];
+            }
+            return ["auth_rejected", null];
+        }
+        if (admit(data) == ADMIT_STALE) { return ["stale", null]; }
+        return ["ok", data];
+    }
+
+    function isPairing(command) { return command.find("PAIR_") == 0; }
+
     function knownEpoch() {
         var value = Storage.getValue(KEY_LAST_EPOCH);
         return value instanceof Lang.Number ? value : -1;

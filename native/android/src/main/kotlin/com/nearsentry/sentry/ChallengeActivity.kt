@@ -22,6 +22,7 @@ class ChallengeActivity : FragmentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var countdown: TextView
     private lateinit var status: TextView
+    private val words by lazy { NativeText.context(this) }
     private lateinit var button: Button
 
     private val ticker = object : Runnable {
@@ -32,7 +33,9 @@ class ChallengeActivity : FragmentActivity() {
                 return
             }
             val remainingMs = runtime.snapshot()["challengeRemainingMs"] as? Number
-            countdown.text = "Alarm in ${((remainingMs?.toLong() ?: 0L) / 1000) + 1} s"
+            countdown.text = words.getString(
+                R.string.ns_screen_challenge_countdown, ((remainingMs?.toLong() ?: 0L) / 1000) + 1,
+            )
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -48,13 +51,13 @@ class ChallengeActivity : FragmentActivity() {
             setBackgroundColor(Color.rgb(150, 70, 0))
         }
         root.addView(TextView(this).apply {
-            text = "IS IT YOU?"
+            text = words.getString(R.string.ns_screen_challenge)
             textSize = 32f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         })
         root.addView(TextView(this).apply {
-            text = "Bluetooth or airplane mode was switched on while NearSentry protects this phone."
+            text = words.getString(R.string.ns_screen_challenge_text)
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -68,7 +71,7 @@ class ChallengeActivity : FragmentActivity() {
         }
         root.addView(countdown)
         button = Button(this).apply {
-            text = "Confirm with fingerprint or PIN"
+            text = words.getString(R.string.ns_screen_challenge_button)
             setOnClickListener { authenticate() }
         }
         root.addView(button)
@@ -77,7 +80,7 @@ class ChallengeActivity : FragmentActivity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 30, 0, 0)
-            contentDescription = "Authentication status"
+            contentDescription = words.getString(R.string.ns_auth_status)
         }
         root.addView(status)
         setContentView(
@@ -116,19 +119,15 @@ class ChallengeActivity : FragmentActivity() {
     private fun authenticate() {
         button.isEnabled = false
         status.text = ""
-        DismissalAuthenticator(
-            this,
-            title = "Confirm it is you",
-            subtitle = "NearSentry will switch to flight mode (separation is not monitored)",
-        ).authenticate { outcome ->
+        DismissalAuthenticator(this, AuthAction.CONFIRM_CHALLENGE).authenticate { outcome ->
             button.isEnabled = true
             when (outcome) {
                 DismissalOutcome.Success -> {
                     SentryRuntime.get(applicationContext).confirmChallenge()
                     finish()
                 }
-                DismissalOutcome.Cancelled -> status.text = "Authentication cancelled."
-                is DismissalOutcome.Failed -> status.text = "Authentication failed: ${outcome.message}"
+                DismissalOutcome.Cancelled -> status.text = words.getString(R.string.ns_auth_cancelled)
+                is DismissalOutcome.Failed -> status.text = words.getString(R.string.ns_auth_failed, outcome.message)
                 is DismissalOutcome.Unavailable -> status.text = outcome.message
             }
         }

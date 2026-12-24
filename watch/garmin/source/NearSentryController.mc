@@ -1,4 +1,5 @@
 using Toybox.Attention as Attention;
+using Toybox.Lang as Lang;
 using Toybox.System as System;
 using Toybox.Timer as Timer;
 using Toybox.WatchUi as WatchUi;
@@ -12,9 +13,12 @@ class NearSentryController {
     var _alarmMuted;
     var _alarmPulseIndex;
     var _alarmAutoRecoverOnConnection;
+    var pairing;
 
     function initialize(view) {
         _view = view;
+        pairing = new NearSentryPairing();
+        _view.setPairing(pairing);
         _connectionTimer = new Timer.Timer();
         _alarmTimer = new Timer.Timer();
         _disconnectedAt = null;
@@ -34,21 +38,54 @@ class NearSentryController {
 
     function isAlarmActive() { return _alarmActive; }
 
-    // 0.1.0.33 find phone: UP key asks the phone to ring (bounded by the phone); a second press stops it.
-    var _findingPhone = false;
+    // 0.1.0.33 find phone. "asked" until the phone reports what it does; every step ends by itself.
+    var _find = null;
+    var _findUntil = 0;
 
-    function toggleFindPhone() as Void {
-        if (_alarmActive) { return; }
-        _findingPhone = !_findingPhone;
-        NearSentryTransport.sendControl(_findingPhone ? "FIND_PHONE" : "FIND_PHONE_STOP");
-        NearSentryState.setWarningFor(5000, _findingPhone ? "FINDING PHONE" : "FIND STOPPED");
-        try {
-            if (Attention has :vibrate) { Attention.vibrate([new Attention.VibeProfile(50, 150)]); }
-        } catch (error) {}
+    function setFind(state, ms) as Void {
+        _find = state;
+        _findUntil = System.getTimer() + ms;
+        _view.setFind(state);
         WatchUi.requestUpdate();
     }
 
+    function tickFind() as Void {
+        if (_find == null || System.getTimer() - _findUntil < 0) { return; }
+        if (_find.equals("asked")) { setFind("no_answer", 5000); }
+        else if (_find.equals("ringing")) { setFind("stopped", 5000); }
+        else { _find = null; _view.setFind(null); }
+    }
+
+    function toggleFindPhone() as Void {
+        if (_alarmActive || pairing.isVisible()) { return; }
+        buzz([new Attention.VibeProfile(50, 150)]);
+        if (_find != null && (_find.equals("asked") || _find.equals("ringing"))) {
+            NearSentryTransport.sendControl("FIND_PHONE_STOP");
+            setFind("stopped", 5000);
+        } else if (!System.getDeviceSettings().phoneConnected) {
+            setFind("no_phone", 5000);
+        } else {
+            NearSentryTransport.sendControl("FIND_PHONE");
+            setFind("asked", 10000);
+        }
+    }
+
+    function onStartKey() as Void {
+        if (pairing.phase == NearSentryPairing.COMPARE) { pairing.accept(); }
+        else if (!pairing.isRunning()) { toggleProtection(); }
+    }
+
+    function buzz(pattern) as Void {
+        if (!NearSentryState.mayVibrate()) { return; }
+        try {
+            if (Attention has :vibrate) { Attention.vibrate(pattern); }
+        } catch (error) {
+            System.println("NearSentry vibration failed: " + error);
+        }
+    }
+
     function handleTap(x, y) {
+        if (pairing.isVisible()) { return true; }
         var action = _view.actionAt(x, y);
 
         if (action == "SYSTEM_TOGGLE") {
@@ -69,7 +106,6 @@ class NearSentryController {
 
         _view.setArmed(NearSentryState.isArmed());
         _view.setPhoneConnected(connected);
-        _view.setLastCommand(NearSentryState.getLastCommand());
 
         if (NearSentryState.isAlarmPending()) {
             _alarmAutoRecoverOnConnection = NearSentryState.isAlarmRecoverable();
@@ -79,11 +115,7 @@ class NearSentryController {
                 return;
             }
 
-            startAlarm(
-                NearSentryState.getLastReason(),
-                false,
-                _alarmAutoRecoverOnConnection
-            );
+            startAlarm(false, _alarmAutoRecoverOnConnection);
         } else if (NearSentryState.isArmed() && !connected) {
             _disconnectedAt = System.getTimer();
             stopAlarm(false);
@@ -99,7 +131,7 @@ class NearSentryController {
         if (_alarmActive) {
             NearSentryState.setLastCommand("STOP_BLOCKED");
             NearSentryState.setLastReason("authenticate_or_reconnect");
-            _view.setLastCommand("STOP_BLOCKED");
+            NearSentryState.setWarningFor(5000, "need_auth");
             WatchUi.requestUpdate();
             return;
         }
@@ -118,7 +150,7 @@ class NearSentryController {
         if (!connected) {
             NearSentryState.setLastCommand("START_BLOCKED");
             NearSentryState.setLastReason("phone_disconnected");
-            _view.setLastCommand("START_BLOCKED");
+            NearSentryState.setWarningFor(5000, "need_phone");
             _view.setArmed(false);
             WatchUi.requestUpdate();
             return;
@@ -133,10 +165,10 @@ class NearSentryController {
 
         _view.setArmed(true);
         _view.setPhoneConnected(true);
-        _view.setLastCommand("START");
         _disconnectedAt = null;
         stopAlarm(false);
 
+        NearSentryState.setUnconfirmed(true);
         NearSentryBackgroundPolicy.sync(true);
         NearSentryTransport.sendControl("START");
         WatchUi.requestUpdate();
@@ -151,10 +183,10 @@ class NearSentryController {
         NearSentryState.setLastReason("watch_stopped");
 
         _view.setArmed(false);
-        _view.setLastCommand("STOP");
         _disconnectedAt = null;
         stopAlarm(true);
 
+        NearSentryState.setUnconfirmed(true);
         NearSentryBackgroundPolicy.sync(false);
         NearSentryTransport.sendControl("STOP");
         WatchUi.requestUpdate();
@@ -169,125 +201,110 @@ class NearSentryController {
 
         if (_alarmMuted) {
             NearSentryState.setLastCommand("MUTE");
-            _view.setLastCommand("MUTE");
             silenceAlarmOutput();
         } else {
             NearSentryState.setLastCommand("UNMUTE");
-            _view.setLastCommand("UNMUTE");
             resumeAlarmOutput();
         }
 
         WatchUi.requestUpdate();
     }
 
+    // A message straight from the phone: verify, apply, answer.
+    function receive(command, data) as Void {
+        if (NearSentryProtocol.isPairing(command)) {
+            pairing.handle(command, data);
+            return;
+        }
+        pairing.completeFrom(data);
+
+        var decision = NearSentryProtocol.receive(command, data);
+        var status = decision[0];
+        if (decision[1] == null) {
+            if (status.equals("auth_rejected")) { NearSentryState.setWarningFor(60000, "auth_rejected"); }
+            WatchUi.requestUpdate();
+        } else {
+            var refused = command.equals("FIND") && _alarmActive;
+            if (refused) { status = "refused_alarm"; }
+            else {
+                handlePhoneMessage(decision[1]);
+                status = "foreground_received";
+            }
+        }
+        NearSentryTransport.sendAck(command, status, data);
+    }
+
+    // `data` is already verified, here or by the background delegate.
     function handlePhoneMessage(data) as Void {
         var command = NearSentryState.commandFrom(data);
         if (command == null) { return; }
 
-        if (command == "WARN") {
+        if (NearSentryProtocol.isPairing(command)) {
+            pairing.handle(command, data);
+            return;
+        }
+
+        if (command.equals("WARN")) {
             // Advisory only: never changes armed/alarm/grace state and is never required.
-            NearSentryState.setWarningFor(
-                NearSentryState.warnMsFrom(data),
-                NearSentryState.reasonFrom(data)
-            );
-            if (Attention has :vibrate) {
-                Attention.vibrate([new Attention.VibeProfile(50, 200)]);
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), NearSentryState.reasonFrom(data));
+            buzz([new Attention.VibeProfile(50, 200)]);
+        } else if (command.equals("FIND")) {
+            // 0.1.0.34: bounded, advisory. The owner asked for it, so the effect switches do not apply.
+            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "find_watch");
+            findSignal();
+        } else if (command.equals("FIND_STOP")) {
+            NearSentryState.clearWarning();
+        } else if (command.equals("RINGING")) {
+            var ms = NearSentryState.warnMsFrom(data);
+            setFind("ringing", ms instanceof Lang.Number && ms > 0 && ms <= 120000 ? ms : 60000);
+        } else if (command.equals("RING_STOP")) {
+            if (_find != null) {
+                setFind(NearSentryState.reasonFrom(data).find("refused") == 0 ? "refused" : "stopped", 5000);
             }
-            WatchUi.requestUpdate();
-            return;
+        } else if (command.equals("UNPAIR")) {
+            NearSentryAuth.forget();
+        } else {
+            NearSentryState.apply(command, data);
+            showState(command, data["protocol"] != null);
         }
+        WatchUi.requestUpdate();
+    }
 
-        if (command == "FIND") {
-            // 0.1.0.34 find watch: bounded, advisory, never changes armed/alarm state.
-            NearSentryState.setWarningFor(NearSentryState.warnMsFrom(data), "FIND WATCH");
-            try {
-                if (Attention has :vibrate) {
-                    Attention.vibrate([
-                        new Attention.VibeProfile(100, 800),
-                        new Attention.VibeProfile(0, 300),
-                        new Attention.VibeProfile(100, 800),
-                        new Attention.VibeProfile(0, 300),
-                        new Attention.VibeProfile(100, 800)
-                    ]);
-                }
-                if (Attention has :playTone) { Attention.playTone(Attention.TONE_LOUD_BEEP); }
-                if (Attention has :backlight) { Attention.backlight(true); }
-            } catch (error) {
-                System.println("NearSentry find-watch attention failed: " + error);
-            }
-            WatchUi.requestUpdate();
-            return;
+    // Screen and sound for the state that NearSentryState.apply has just stored.
+    function showState(command, fromPhone) as Void {
+        if (fromPhone) {
+            // A message from the phone proves that the link is there.
+            _view.setPhoneConnected(true);
+            _disconnectedAt = null;
         }
+        _view.setArmed(NearSentryState.isArmed());
+        _view.setFlight(NearSentryState.isFlightActive());
 
-        NearSentryState.setLastCommand(command);
-        NearSentryState.setGraceMs(NearSentryState.graceFrom(data));
-        NearSentryState.setBidirectionalFrom(data);
-        var autoClear = NearSentryState.autoClearFrom(data);
-        if (autoClear != null) { NearSentryState.setAutoClear(autoClear); }
-        _view.setLastCommand(command);
-
-        // Receiving a phone-app message proves the transport is reachable again.
-        _view.setPhoneConnected(true);
-        _disconnectedAt = null;
-
-        if (command != "ALARM" && command != "TEST_ALARM") {
+        if (command.equals("ALARM") || command.equals("TEST_ALARM")) {
+            startAlarm(false, NearSentryState.isAlarmRecoverable());
+        } else if (!NearSentryState.isAlarmPending()) {
+            stopAlarm(true);
+        } else if (fromPhone) {
             reconcileConnection(true);
         }
+    }
 
-        NearSentryState.clearWarning();
-
-        if (command == "FLIGHT") {
-            // Planned link loss: stay armed, do not alarm until ARMED/ALARM/DISARMED or expiry.
-            NearSentryState.setArmed(true);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            NearSentryState.setFlightFor(NearSentryState.flightMsFrom(data));
-            _view.setArmed(true);
-            _view.setFlight(NearSentryState.isFlightActive());
-            _disconnectedAt = null;
-            stopAlarm(true);
-            NearSentryBackgroundPolicy.sync(true);
-        } else if (command == "ARMED") {
-            NearSentryState.clearFlight();
-            _view.setFlight(false);
-            NearSentryState.setArmed(true);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            _view.setArmed(true);
-            stopAlarm(true);
-            NearSentryBackgroundPolicy.sync(true);
-        } else if (command == "DISARMED" || command == "ALARM_STOP") {
-            NearSentryState.clearFlight();
-            _view.setFlight(false);
-            NearSentryState.setArmed(false);
-            NearSentryState.setAlarmPending(false);
-            NearSentryState.setAlarmMuted(false);
-            NearSentryState.setAlarmRecoverable(false);
-            _view.setArmed(false);
-            stopAlarm(true);
-            NearSentryBackgroundPolicy.sync(false);
-        } else if (command == "ALARM" || command == "TEST_ALARM") {
-            NearSentryState.clearFlight();
-            _view.setFlight(false);
-            NearSentryState.setAlarmPending(true);
-            // A repeated phone ALARM (e.g. "device is back, authenticate on the phone") must not
-            // undo the owner's watch-local MUTE.
-            var firstAlarm = !_alarmActive;
-            if (firstAlarm) { NearSentryState.setAlarmMuted(false); }
-            var reason = NearSentryState.reasonFrom(data);
-            NearSentryState.setLastReason(
-                reason.length() > 0 ? reason : "phone_alarm"
-            );
-            startAlarm(
-                NearSentryState.getLastReason(),
-                firstAlarm,
-                command == "ALARM" && NearSentryState.isAutoClear()
-            );
+    function findSignal() as Void {
+        try {
+            if (Attention has :vibrate) {
+                Attention.vibrate([
+                    new Attention.VibeProfile(100, 800),
+                    new Attention.VibeProfile(0, 300),
+                    new Attention.VibeProfile(100, 800),
+                    new Attention.VibeProfile(0, 300),
+                    new Attention.VibeProfile(100, 800)
+                ]);
+            }
+            if (Attention has :playTone) { Attention.playTone(Attention.TONE_LOUD_BEEP); }
+            if (Attention has :backlight) { Attention.backlight(true); }
+        } catch (error) {
+            System.println("NearSentry find-watch attention failed: " + error);
         }
-
-        WatchUi.requestUpdate();
     }
 
     function onPhoneConnectedChanged(connected) as Void {
@@ -327,6 +344,9 @@ class NearSentryController {
     function pollConnection() as Void {
         var connected = System.getDeviceSettings().phoneConnected;
         reconcileConnection(connected);
+        pairing.tick();
+        tickFind();
+        _view.setLossPending(_disconnectedAt != null && NearSentryState.isBidirectional() && !_alarmActive);
 
         if (!NearSentryState.isArmed() || _alarmActive || connected ||
             NearSentryState.isFlightActive() || !NearSentryState.isBidirectional()) {
@@ -346,17 +366,13 @@ class NearSentryController {
             NearSentryState.setAlarmMuted(false);
             NearSentryState.setAlarmRecoverable(NearSentryState.isAutoClear());
             NearSentryState.setLastReason("foreground_phone_disconnected");
-            startAlarm(
-                "foreground_phone_disconnected",
-                true,
-                NearSentryState.isAutoClear()
-            );
+            startAlarm(true, NearSentryState.isAutoClear());
         }
 
         WatchUi.requestUpdate();
     }
 
-    function startAlarm(reason, resetMute, autoRecoverOnConnection) as Void {
+    function startAlarm(resetMute, autoRecoverOnConnection) as Void {
         if (resetMute) { NearSentryState.setAlarmMuted(false); }
 
         _alarmAutoRecoverOnConnection = autoRecoverOnConnection == true;
@@ -364,7 +380,7 @@ class NearSentryController {
         _alarmMuted = NearSentryState.isAlarmMuted();
 
         if (_alarmActive) {
-            _view.setAlarm(true, reason);
+            _view.setAlarm(true);
             _view.setAlarmMuted(_alarmMuted);
             if (_alarmMuted) { silenceAlarmOutput(); }
             WatchUi.requestUpdate();
@@ -373,7 +389,7 @@ class NearSentryController {
 
         _alarmActive = true;
         _alarmPulseIndex = 0;
-        _view.setAlarm(true, reason);
+        _view.setAlarm(true);
         _view.setAlarmMuted(_alarmMuted);
 
         if (!_alarmMuted) { resumeAlarmOutput(); }
@@ -394,7 +410,7 @@ class NearSentryController {
             NearSentryState.setAlarmRecoverable(false);
         }
 
-        _view.setAlarm(false, "");
+        _view.setAlarm(false);
         _view.setAlarmMuted(false);
         WatchUi.requestUpdate();
     }
@@ -410,7 +426,6 @@ class NearSentryController {
         _disconnectedAt = null;
         _view.setPhoneConnected(true);
         _view.setArmed(true);
-        _view.setLastCommand("RECOVERED");
 
         stopAlarm(true);
         NearSentryBackgroundPolicy.sync(true);
@@ -455,7 +470,7 @@ class NearSentryController {
         if (!_alarmActive || _alarmMuted) { return; }
 
         try {
-            if (Attention has :vibrate) {
+            if ((Attention has :vibrate) && NearSentryState.mayVibrate()) {
                 Attention.vibrate([
                     new Attention.VibeProfile(100, 650),
                     new Attention.VibeProfile(0, 120),
@@ -463,7 +478,7 @@ class NearSentryController {
                 ]);
             }
 
-            if (Attention has :playTone) {
+            if ((Attention has :playTone) && NearSentryState.mayPlayTone()) {
                 if ((_alarmPulseIndex % 2) == 0) {
                     Attention.playTone(Attention.TONE_LOUD_BEEP);
                 } else {

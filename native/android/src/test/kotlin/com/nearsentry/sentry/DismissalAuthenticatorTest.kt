@@ -31,7 +31,7 @@ class DismissalAuthenticatorTest {
 
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
         val outcomes = mutableListOf<DismissalOutcome>()
-        DismissalAuthenticator(activity).authenticate { outcomes += it }
+        DismissalAuthenticator(activity, AuthAction.DISMISS_ALARM).authenticate { outcomes += it }
 
         assertEquals("exactly one outcome expected", 1, outcomes.size)
         val outcome = outcomes.single()

@@ -61,6 +61,33 @@ class SecurityJournal(private val store: SentryStore, private val maxEntries: In
     /** Newest first, for display. */
     fun recent(limit: Int = 50): List<Map<String, Any?>> = entries.asReversed().take(limit).map { it.toMap() }
 
+    /** 0.1.0.21: newest first; [type] is an exact match, [text] a case-insensitive search in type and detail. */
+    fun query(type: String?, text: String?, sinceEpochSeconds: Long, limit: Int): List<Map<String, Any?>> =
+        entries.asReversed().asSequence()
+            .filter { type.isNullOrEmpty() || it.type == type }
+            .filter { it.epochSeconds >= sinceEpochSeconds }
+            .filter { text.isNullOrBlank() || "${it.type} ${it.detail}".contains(text.trim(), ignoreCase = true) }
+            .take(limit.coerceIn(1, MAX_ENTRIES)).map { it.toMap() }.toList()
+
+    fun types(): List<String> = entries.map { it.type }.distinct().sorted()
+
+    /**
+     * Owner-authorized export. Redacted: a detail keeps its reason code only, everything after the first ':' or ';'
+     * and every run of four or more digits is removed. The result says whether the source chain was intact.
+     */
+    fun exportRedacted(appVersion: String): String {
+        val check = verify()
+        val rows = JSONArray(
+            entries.map {
+                JSONObject().put("seq", it.seq).put("time", it.epochSeconds).put("type", it.type)
+                    .put("detail", it.detail.substringBefore(':').substringBefore(';').replace(Regex("[0-9]{4,}"), "#"))
+            },
+        )
+        return JSONObject().put("schema", 1).put("app", appVersion).put("redacted", true)
+            .put("chainIntact", check.ok).put("clock", "wall clock of the phone; it can be changed by its user")
+            .put("entries", rows).toString()
+    }
+
     fun verify(): Verification {
         var expectedPrev: String? = null
         for ((index, entry) in entries.withIndex()) {

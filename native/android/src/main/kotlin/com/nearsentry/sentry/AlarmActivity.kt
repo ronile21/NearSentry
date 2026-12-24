@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentActivity
 class AlarmActivity : FragmentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
+    private val words by lazy { NativeText.context(this) }
     private lateinit var button: Button
 
     private val stateWatcher = object : Runnable {
@@ -42,20 +43,20 @@ class AlarmActivity : FragmentActivity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "NEARSENTRY ALARM"
+            text = words.getString(R.string.ns_screen_alarm)
             textSize = 32f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         })
         root.addView(TextView(this).apply {
-            text = "Your trusted Garmin device is no longer nearby."
+            text = words.getString(R.string.ns_alarm_text)
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 30, 0, 40)
         })
         button = Button(this).apply {
-            text = "Authenticate to dismiss"
+            text = words.getString(R.string.ns_screen_alarm_button)
             setOnClickListener { authenticate() }
         }
         root.addView(button)
@@ -64,7 +65,7 @@ class AlarmActivity : FragmentActivity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 30, 0, 0)
-            contentDescription = "Authentication status"
+            contentDescription = words.getString(R.string.ns_auth_status)
         }
         root.addView(status)
 
@@ -105,15 +106,15 @@ class AlarmActivity : FragmentActivity() {
     private fun authenticate() {
         button.isEnabled = false
         status.text = ""
-        DismissalAuthenticator(this).authenticate { outcome ->
+        DismissalAuthenticator(this, AuthAction.DISMISS_ALARM).authenticate { outcome ->
             button.isEnabled = true
             when (outcome) {
                 DismissalOutcome.Success -> {
                     SentryRuntime.get(applicationContext).authenticatedDismissal()
                     finish()
                 }
-                DismissalOutcome.Cancelled -> status.text = "Authentication cancelled."
-                is DismissalOutcome.Failed -> status.text = "Authentication failed: ${outcome.message}"
+                DismissalOutcome.Cancelled -> status.text = words.getString(R.string.ns_auth_cancelled)
+                is DismissalOutcome.Failed -> status.text = words.getString(R.string.ns_auth_failed, outcome.message)
                 is DismissalOutcome.Unavailable -> status.text = outcome.message
             }
         }

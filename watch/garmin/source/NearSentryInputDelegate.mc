@@ -13,7 +13,12 @@ class NearSentryInputDelegate extends WatchUi.InputDelegate {
         var key = keyEvent.getKey();
 
         if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
-            _controller.toggleProtection();
+            _controller.onStartKey();
+            return true;
+        }
+
+        if (key == WatchUi.KEY_ESC && _controller.pairing.isRunning()) {
+            _controller.pairing.refuse("refused");
             return true;
         }
 

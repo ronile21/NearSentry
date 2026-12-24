@@ -36,5 +36,5 @@ class AndroidPhoneLocker(private val context: Context) : PhoneLocker {
     fun grantIntent(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
         .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-            "NearSentry can lock the phone screen when a theft alarm starts. It cannot wipe or read anything.")
+            NativeText.get(context, R.string.ns_lock_explanation))
 }

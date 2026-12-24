@@ -25,18 +25,13 @@ object DismissalAuthPolicy {
             listOf(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
         }
 
-    fun describeUnavailable(biometricManagerCode: Int): String = when (biometricManagerCode) {
-        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
-            "No screen lock or biometric is set up. Set a screen lock in Android settings; " +
-                "until then the alarm can only stop when the trusted device returns."
-        BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
-            "This device has no supported authentication hardware."
-        BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ->
-            "Authentication hardware is temporarily unavailable. Try again."
-        BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED ->
-            "A security update is required before authentication can be used."
-        else -> "Authentication is unavailable on this device (code $biometricManagerCode)."
-    }
+    /** The only cause the owner can fix is named; every other one is temporary or a device limit. */
+    fun describeUnavailable(biometricManagerCode: Int): Int =
+        if (biometricManagerCode == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+            R.string.ns_auth_none_enrolled
+        } else {
+            R.string.ns_auth_unavailable
+        }
 }
 
 sealed interface DismissalOutcome {
@@ -52,9 +47,10 @@ sealed interface DismissalOutcome {
  */
 class DismissalAuthenticator(
     private val activity: FragmentActivity,
-    private val title: String = "Dismiss NearSentry alarm",
-    private val subtitle: String = "Confirm that the phone is back under your control",
+    private val action: AuthAction,
 ) {
+    private val words = NativeText.context(activity)
+
     fun authenticate(onOutcome: (DismissalOutcome) -> Unit) {
         val manager = BiometricManager.from(activity)
         var lastCode = BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED
@@ -63,7 +59,7 @@ class DismissalAuthenticator(
             lastCode == BiometricManager.BIOMETRIC_SUCCESS
         }
         if (authenticators == null) {
-            onOutcome(DismissalOutcome.Unavailable(DismissalAuthPolicy.describeUnavailable(lastCode)))
+            onOutcome(DismissalOutcome.Unavailable(words.getString(DismissalAuthPolicy.describeUnavailable(lastCode))))
             return
         }
 
@@ -87,15 +83,15 @@ class DismissalAuthenticator(
             BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
                 .authenticate(
                     BiometricPrompt.PromptInfo.Builder()
-                        .setTitle(title)
-                        .setSubtitle(subtitle)
+                        .setTitle(words.getString(action.title))
+                        .setSubtitle(words.getString(action.subtitle))
                         .setAllowedAuthenticators(authenticators)
                         .build(),
                 )
-        } catch (error: IllegalArgumentException) {
-            onOutcome(DismissalOutcome.Unavailable("Authentication prompt rejected: ${error.message}"))
-        } catch (error: IllegalStateException) {
-            onOutcome(DismissalOutcome.Failed("Authentication prompt could not be shown: ${error.message}"))
+        } catch (_: IllegalArgumentException) {
+            onOutcome(DismissalOutcome.Unavailable(words.getString(R.string.ns_auth_unavailable)))
+        } catch (_: IllegalStateException) {
+            onOutcome(DismissalOutcome.Failed(words.getString(R.string.ns_auth_unavailable)))
         }
     }
 }

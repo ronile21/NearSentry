@@ -14,6 +14,8 @@ package com.nearsentry.sentry
 object WatchProtocol {
     const val VERSION = 2
 
+    const val MAX_REASON = 60
+
     val RELIABLE_COMMANDS = setOf("ARMED", "DISARMED", "ALARM", "ALARM_STOP", "FLIGHT")
 
     fun outbound(
@@ -25,27 +27,31 @@ object WatchProtocol {
         autoClear: Boolean = false,
         flightMs: Long = 0L,
         warnMs: Long = 0L,
-        findMs: Long = 0L,
         bidirectional: Boolean = true,
+        watchAlert: Boolean = true,
+        watchSound: Boolean = true,
     ): Map<String, Any> {
         val payload = mutableMapOf<String, Any>(
             "protocol" to VERSION,
             "command" to command,
             "graceMs" to graceMs,
-            "reason" to reason,
+            // Printable ASCII without the MAC separator, so both sides sign and display the same bytes.
+            "reason" to SecurityJournal.sanitize(reason, MAX_REASON),
             "epoch" to epoch,
             "seq" to seq,
             // D-2: whether a returning phone clears a real watch alarm. Absent = require phone authentication.
             "autoClear" to autoClear,
         )
+        // Durations travel as Int: Connect IQ turns a Java Long into Lang.Long, which is NOT a Lang.Number.
         // FLIGHT carries its bounded duration so the watch can never stay silent indefinitely.
-        if (flightMs > 0L) payload["flightMs"] = flightMs
-        // 0.1.0.11: advisory early warning; expires on the watch after warnMs (best effort, no ACK awaited).
-        if (warnMs > 0L) payload["warnMs"] = warnMs
-        // 0.1.0.34: bounded find-the-watch request (best effort, untracked).
-        if (findMs > 0L) payload["warnMs"] = findMs
+        if (flightMs > 0L) payload["flightMs"] = flightMs.toInt()
+        // 0.1.0.11 / 0.1.0.33 / 0.1.0.34: how long the watch shows an advisory notice before it expires by itself.
+        if (warnMs > 0L) payload["warnMs"] = warnMs.toInt()
         // 0.1.0.32: sent only when the owner (authenticated) switched watch-side phone-loss alarms off.
         if (!bidirectional) payload["bidi"] = false
+        // 0.1.0.13: the watch still shows the alarm; only its own vibration/tone (or tone alone) is switched off.
+        if (!watchAlert) payload["alert"] = false
+        if (!watchSound) payload["tone"] = false
         return payload
     }
 

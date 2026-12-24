@@ -16,20 +16,20 @@ class NearSentryWatchApp extends Application.AppBase {
     }
 
     function onStart(state) as Void {
-        registerForegroundMessages();
-        NearSentryProtocol.startWatchEpoch();
-        NearSentryBackgroundPolicy.sync(NearSentryState.isArmed());
-        NearSentryState.setLastCommand("BOOT-3");
+        // Also runs in the background process, which must not touch the app's messaging or numbering.
     }
 
     function onStop(state) as Void {
-        if (_controller != null) { _controller.shutdown(); }
+        if (_controller == null) { return; }
+        _controller.shutdown();
         try {
             Communications.registerForPhoneAppMessages(null);
         } catch (error) {}
     }
 
     function getInitialView() {
+        NearSentryProtocol.startWatchEpoch();
+        NearSentryBackgroundPolicy.sync(NearSentryState.isArmed());
         _view = new NearSentryView();
         _controller = new NearSentryController(_view);
         registerForegroundMessages();
@@ -37,8 +37,6 @@ class NearSentryWatchApp extends Application.AppBase {
         if (_pendingData != null) {
             _controller.handlePhoneMessage(_pendingData);
             _pendingData = null;
-        } else if (NearSentryState.isAlarmPending()) {
-            _controller.restoreState();
         }
 
         return [_view, new NearSentryInputDelegate(_controller)];
@@ -66,16 +64,7 @@ class NearSentryWatchApp extends Application.AppBase {
         var command = NearSentryState.commandFrom(msg.data);
         if (command == null) { return; }
 
-        // Stale or duplicated messages are acknowledged but never applied.
-        if (NearSentryProtocol.admit(msg.data) == NearSentryProtocol.ADMIT_STALE) {
-            NearSentryTransport.sendAck(command, "stale", msg.data);
-            return;
-        }
-
-        if (_controller != null) {
-            _controller.handlePhoneMessage(msg.data);
-        }
-        NearSentryTransport.sendAck(command, "foreground_received", msg.data);
+        if (_controller != null) { _controller.receive(command, msg.data); }
     }
 
     function onBackgroundData(data) as Void {

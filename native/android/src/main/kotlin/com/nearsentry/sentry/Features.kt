@@ -12,6 +12,8 @@ data class FeatureSettings(
     val elevatedStage: Boolean = true,
     /** 0.1.0.13 - alarm effects are independent channels. */
     val watchAlert: Boolean = true,
+    /** 0.1.0.13 - the watch may beep; when off it only vibrates (independent of the phone's sound). */
+    val watchSound: Boolean = true,
     val flashEnabled: Boolean = false,
     /** 0.1.0.14 - phone stays silent while the watch alerts; falls back to sound when the watch is unreachable. */
     val silentMode: Boolean = false,
@@ -26,15 +28,15 @@ data class FeatureSettings(
 ) {
     fun toJson(): String = JSONObject()
         .put("v", 1)
-        .put("elevatedStage", elevatedStage).put("watchAlert", watchAlert)
+        .put("elevatedStage", elevatedStage).put("watchAlert", watchAlert).put("watchSound", watchSound)
         .put("flashEnabled", flashEnabled).put("silentMode", silentMode)
         .put("phoneLockOnTheft", phoneLockOnTheft).put("bidirectional", bidirectional)
         .put("findPhone", findPhone).put("recordLocation", recordLocation)
         .toString()
 
     fun toMap(): Map<String, Any?> = mapOf(
-        "elevatedStage" to elevatedStage, "watchAlert" to watchAlert, "flashEnabled" to flashEnabled,
-        "silentMode" to silentMode, "phoneLockOnTheft" to phoneLockOnTheft,
+        "elevatedStage" to elevatedStage, "watchAlert" to watchAlert, "watchSound" to watchSound,
+        "flashEnabled" to flashEnabled, "silentMode" to silentMode, "phoneLockOnTheft" to phoneLockOnTheft,
         "bidirectional" to bidirectional, "findPhone" to findPhone, "recordLocation" to recordLocation,
     )
 
@@ -47,6 +49,7 @@ data class FeatureSettings(
         return copy(
             elevatedStage = values["elevatedStage"] as? Boolean ?: elevatedStage,
             watchAlert = values["watchAlert"] as? Boolean ?: watchAlert,
+            watchSound = values["watchSound"] as? Boolean ?: watchSound,
             flashEnabled = values["flashEnabled"] as? Boolean ?: flashEnabled,
             silentMode = values["silentMode"] as? Boolean ?: silentMode,
             phoneLockOnTheft = values["phoneLockOnTheft"] as? Boolean ?: phoneLockOnTheft,
@@ -60,6 +63,7 @@ data class FeatureSettings(
     fun weakens(next: FeatureSettings): Boolean =
         (this.elevatedStage && !next.elevatedStage) ||
             (this.watchAlert && !next.watchAlert) ||
+            (this.watchSound && !next.watchSound) ||
             (!this.silentMode && next.silentMode) ||
             (this.bidirectional && !next.bidirectional)
 
@@ -68,7 +72,7 @@ data class FeatureSettings(
 
     companion object {
         val KEYS = setOf(
-            "elevatedStage", "watchAlert", "flashEnabled", "silentMode",
+            "elevatedStage", "watchAlert", "watchSound", "flashEnabled", "silentMode",
             "phoneLockOnTheft", "bidirectional", "findPhone", "recordLocation",
         )
         const val KEY = "features"
@@ -81,6 +85,7 @@ data class FeatureSettings(
                 FeatureSettings(
                     elevatedStage = json.optBoolean("elevatedStage", defaults.elevatedStage),
                     watchAlert = json.optBoolean("watchAlert", defaults.watchAlert),
+                    watchSound = json.optBoolean("watchSound", defaults.watchSound),
                     flashEnabled = json.optBoolean("flashEnabled", defaults.flashEnabled),
                     silentMode = json.optBoolean("silentMode", defaults.silentMode),
                     phoneLockOnTheft = json.optBoolean("phoneLockOnTheft", defaults.phoneLockOnTheft),

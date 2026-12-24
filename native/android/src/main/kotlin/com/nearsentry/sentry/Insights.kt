@@ -82,6 +82,34 @@ class ReliabilityStats(private val store: SentryStore) {
     companion object { const val KEY = "reliability" }
 }
 
+/**
+ * 0.1.0.44: per-incident metrics over a chosen window, computed from the stored incidents. Every number carries its
+ * sample size, and an incident the owner never judged stays "unlabelled"; it is not guessed to be real or false.
+ */
+object IncidentMetrics {
+    /** Bump when a definition below changes, so two reports are only compared when the versions match. */
+    const val DEFINITION_VERSION = 1
+
+    fun report(incidents: List<Incident>, nowEpochSeconds: Long, days: Int, capacity: Int): Map<String, Any?> {
+        val since = if (days <= 0) 0L else nowEpochSeconds - days * 86_400L
+        val scope = incidents.filter { !it.open && it.startedEpochSeconds >= since }
+        val recovered = scope.filter { it.outcome == "recovered" }
+        val durations = recovered.mapNotNull { it.durationMs }.sorted()
+        return mapOf(
+            "definitionVersion" to DEFINITION_VERSION, "days" to days, "incidents" to scope.size,
+            "recovered" to recovered.size, "reachedAlarm" to scope.count { it.stage == AlarmStage.FULL },
+            "labelledFalse" to scope.count { it.label == "false_alarm" },
+            "labelledReal" to scope.count { it.label == "real" },
+            "unlabelled" to scope.count { it.label == null },
+            "recoverySamples" to durations.size, "recoveryMissing" to recovered.size - durations.size,
+            "recoveryMedianMs" to durations.getOrNull(durations.size / 2),
+            "recoveryMaxMs" to durations.lastOrNull(),
+            // The store is bounded: when full, older incidents of the window may already have been dropped.
+            "historyFull" to (incidents.size >= capacity),
+        )
+    }
+}
+
 /** 0.1.0.45 - power counters. The monitoring cadence is NOT reduced to save battery while armed (ADR-0018). */
 class PowerStats(private val store: SentryStore) {
     private var wakeLockMs = 0L
@@ -141,7 +169,19 @@ data class DiagnosticInputs(
     val signalCapability: String,
     val motionCapability: String,
     val locationCapability: String,
+    val linkPaired: Boolean = false,
+    val linkKeyLost: Boolean = false,
+    val serviceHealthy: Boolean = true,
+    val lastObservationAgeMs: Long? = null,
+    val simulation: Boolean = false,
+    val storageWritable: Boolean = true,
 )
+
+/** 0.1.0.46: one line per check, including the healthy ones. */
+data class DiagnosticCheck(val id: String, val status: String, val reason: String) {
+    fun toMap(epochSeconds: Long): Map<String, Any?> =
+        mapOf("id" to id, "status" to status, "reason" to reason, "checkedEpochSeconds" to epochSeconds)
+}
 
 object SelfDiagnostics {
     private val REPAIRS = mapOf(
@@ -151,6 +191,62 @@ object SelfDiagnostics {
         "batteryOptimization" to "open_battery_settings",
         "fullScreenIntent" to "open_fullscreen_settings",
     )
+
+    /** Transport results that prove the watch app is installed and reachable. */
+    private fun watchReachable(status: String) =
+        status in setOf("watch:message_success", "watch:ack_received", "watch:epoch_resynchronized", "installed") ||
+            status.startsWith("watch:control_") || status.startsWith("watch:find_phone_")
+
+    private fun watchUnknown(status: String) = status == "not_checked" || status == "watch:simulation_skipped"
+
+    fun checks(input: DiagnosticInputs): List<DiagnosticCheck> {
+        val out = input.prerequisites.map { p ->
+            val ready = p["ready"] == true
+            DiagnosticCheck(
+                p["id"].toString(), if (ready) "healthy" else if (p["required"] == true) "unavailable" else "degraded",
+                if (ready) "ready" else "not_ready",
+            )
+        }.toMutableList()
+        val armed = input.state != NativeProtectionState.DISARMED
+        fun add(id: String, status: String, reason: String) { out += DiagnosticCheck(id, status, reason) }
+
+        add("enrollment", if (input.anchorEnrolled) "healthy" else "unavailable", if (input.anchorEnrolled) "enrolled" else "no_anchor")
+        when {
+            !armed -> add("service", "unknown", "protection_off")
+            input.serviceHealthy -> add("service", "healthy", "running")
+            else -> add("service", "unavailable", "not_running")
+        }
+        val age = input.lastObservationAgeMs
+        when {
+            input.simulation -> add("monitor", "unknown", "simulation_mode")
+            !armed || age == null -> add("monitor", "unknown", "no_observation")
+            age <= MONITOR_FRESH_MS -> add("monitor", "healthy", "fresh_observation")
+            else -> add("monitor", "degraded", "stale_observation")
+        }
+        when {
+            watchUnknown(input.watchAppStatus) -> add("watch_app", "unknown", "not_checked")
+            watchReachable(input.watchAppStatus) -> add("watch_app", "healthy", "reachable")
+            else -> add("watch_app", "degraded", input.watchAppStatus.removePrefix("watch:").take(40))
+        }
+        when (input.watchSync) {
+            "confirmed" -> add("watch_sync", "healthy", "confirmed")
+            "unconfirmed" -> add("watch_sync", "degraded", "unconfirmed")
+            else -> add("watch_sync", "unknown", input.watchSync)
+        }
+        when {
+            input.linkKeyLost -> add("link_auth", "unavailable", "key_lost")
+            input.linkPaired -> add("link_auth", "healthy", "paired")
+            else -> add("link_auth", "degraded", "not_paired")
+        }
+        add("storage", if (input.storageWritable) "healthy" else "unavailable", if (input.storageWritable) "read_back" else "write_failed")
+        add("journal", if (input.journalIntact) "healthy" else "degraded", if (input.journalIntact) "intact" else "broken")
+        for ((id, capability) in listOf("signal" to input.signalCapability, "motion" to input.motionCapability, "location" to input.locationCapability)) {
+            add(id, if (capability == "available") "healthy" else if (capability == "no_permission") "unavailable" else "unsupported", capability)
+        }
+        return out
+    }
+
+    private const val MONITOR_FRESH_MS = 2 * ProtectionCoordinator.HEALTH_INTERVAL_MS + 5_000
 
     fun run(input: DiagnosticInputs): List<DiagnosticFinding> {
         val out = mutableListOf<DiagnosticFinding>()
@@ -164,10 +260,23 @@ object SelfDiagnostics {
         if (!input.anchorEnrolled) {
             out += DiagnosticFinding("anchor_missing", "high", "No trusted watch is enrolled", "Pick your Garmin watch in Setup.", "enroll_anchor")
         }
-        when (input.watchAppStatus) {
-            "installed", "not_checked" -> Unit
-            else -> out += DiagnosticFinding("watch_app", "medium", "Watch app status: ${input.watchAppStatus}",
-                "Install or reopen the NearSentry app on the watch (Garmin Connect IQ).", "open_watch_help")
+        if (input.watchAppStatus == "watch:auth_rejected") {
+            out += DiagnosticFinding("link_rejected", "high", "The watch does not accept this phone's messages",
+                "Pair the watch again under Tools, Secure watch link.", null)
+        } else if (!watchUnknown(input.watchAppStatus) && !watchReachable(input.watchAppStatus)) {
+            out += DiagnosticFinding("watch_app", "medium", "The watch app cannot be reached",
+                "Install or reopen the NearSentry app on the watch (Garmin Connect IQ).", null)
+        }
+        if (input.linkKeyLost) {
+            out += DiagnosticFinding("link_key_lost", "high", "The secure watch link lost its key",
+                "Pair the watch again under Tools, Secure watch link.", null)
+        } else if (!input.linkPaired && input.anchorEnrolled) {
+            out += DiagnosticFinding("link_not_paired", "low", "Messages with the watch are not authenticated",
+                "Pair the watch under Tools, Secure watch link.", null)
+        }
+        if (!input.storageWritable) {
+            out += DiagnosticFinding("storage", "high", "Settings cannot be saved on this phone",
+                "Free some storage space and run this check again.", null)
         }
         if (input.watchSync == "unconfirmed") {
             out += DiagnosticFinding("watch_unconfirmed", "medium", "The watch did not confirm the last command",
@@ -193,7 +302,8 @@ object SelfDiagnostics {
         }
         if (input.locationCapability != "available") {
             out += DiagnosticFinding("location_unavailable", "info", "Location is not available",
-                "Location rules and last-known location are off.", "open_app_permissions")
+                "Location rules and last-known location are off.",
+                if (input.locationCapability == "no_permission") "request_location_permission" else null)
         }
         return out.sortedBy { rank(it.severity) }
     }

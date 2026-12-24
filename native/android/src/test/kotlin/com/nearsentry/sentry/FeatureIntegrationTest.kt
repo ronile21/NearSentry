@@ -208,7 +208,7 @@ class FeatureIntegrationTest {
         r.coordinator.onHealthTick()
         val tamper = r.coordinator.snapshot()["tamper"] as List<*>
         assertTrue(tamper.any { (it as Map<*, *>)["id"] == "journal_broken" })
-        assertTrue(r.coordinator.diagnostics().any { it["id"] == "journal_broken" })
+        assertTrue((r.coordinator.diagnostics()["findings"] as List<*>).any { (it as Map<*, *>)["id"] == "journal_broken" })
     }
 
     @Test
@@ -284,7 +284,7 @@ class FeatureIntegrationTest {
     @Test
     fun everyControlMethodHasAMatrixEntryForItsAuthorizationClass() {
         val keys = AuthorizationMatrix.requirements
-        listOf("features.weaken", "features.strengthen", "transport.off", "transport.enable", "backup.export", "backup.import", "data.delete", "phoneLock.change")
+        listOf("features.weaken", "features.strengthen", "link.pair", "link.unpair", "journal.export", "incident.delete", "backup.export", "backup.import", "data.delete", "phoneLock.change")
             .forEach { assertNotNull(it, keys[it]) }
     }
 }
@@ -300,7 +300,7 @@ class BidirectionalAndProtocolTest {
     fun findAndWarnAreUntrackedBestEffortCommands() {
         assertFalse("FIND" in WatchProtocol.RELIABLE_COMMANDS)
         assertFalse("WARN" in WatchProtocol.RELIABLE_COMMANDS)
-        assertEquals(8_000L, WatchProtocol.outbound("FIND", 3000, "find_watch", 1, 2, findMs = 8_000)["warnMs"])
+        assertEquals(8_000, WatchProtocol.outbound("FIND", 3000, "find_watch", 1, 2, warnMs = 8_000)["warnMs"])
     }
 
     @Test

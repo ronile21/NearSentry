@@ -27,7 +27,10 @@ Principle: anything that makes protection **easier to defeat**, or proves the ow
 | `find.watchRequest` | NONE | locating only |
 | `features.weaken` | STRONG | reduces protection |
 | `features.strengthen` | NONE | adds protection |
-| `transport.off` | STRONG | removes message authentication |
-| `transport.enable` | NONE | adds protection |
+| `link.pair` | STRONG | decides which watch is believed |
+| `link.unpair` | STRONG | removes message authentication |
+| `journal.export` | STRONG | evidence leaves the app |
+| `incident.delete` | STRONG | removes evidence |
+| `incident.label` | NONE | adds the owner's opinion, removes nothing |
 
 Not a matrix entry because it is not an action: reading snapshots, journal, incidents, diagnostics and reports.

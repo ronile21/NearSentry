@@ -349,7 +349,20 @@ class FakeLocker(var cap: LockCapability = LockCapability.AVAILABLE) : PhoneLock
     override fun lockNow(): Boolean { locks++; return cap == LockCapability.AVAILABLE }
 }
 
+/** Reversible stand-in for the Keystore; [lost] models a Keystore that dropped its key. */
+class FakeVault : SecretVault {
+    var lost = false
+    var refuseSeal = false
+    override fun seal(secret: ByteArray): String {
+        check(!refuseSeal) { "keystore refused" }
+        return LinkCrypto.hex(secret.reversedArray())
+    }
+
+    override fun open(sealed: String): ByteArray? = if (lost) null else LinkCrypto.unhex(sealed, 32)?.reversedArray()
+}
+
 class Rig(startEpochSeconds: Long = 1_000L) {
+    val vault = FakeVault()
     /** Mutable wall clock (seconds) used for flight-mode duration and watch epochs. */
     var wallSeconds = startEpochSeconds
     val time = VirtualTime()
@@ -386,6 +399,7 @@ class Rig(startEpochSeconds: Long = 1_000L) {
         location = location,
         zone = java.time.ZoneOffset.UTC,
         phoneLocker = locker,
+        secretVault = vault,
     )
 
     /** Simulates the process being killed and recreated with durable state intact. */

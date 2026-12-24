@@ -60,6 +60,7 @@ object SentryRuntime {
             motion = AndroidMotionSource(context),
             location = AndroidLocationSource(context),
             phoneLocker = AndroidPhoneLocker(context),
+            secretVault = AndroidSecretVault(),
         )
         // Widget and Quick Settings tile follow the native state from the first moment of the process.
         coordinator.setSurfaceListener { StatusSurfaces.publish(context, it) }

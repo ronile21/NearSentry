@@ -81,8 +81,8 @@ class AlarmController(
 
         val notification = NotificationCompat.Builder(context, ALARM_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle("NearSentry separation alarm")
-            .setContentText("Your trusted device is no longer nearby.")
+            .setContentTitle(NativeText.get(context, R.string.ns_alarm_title))
+            .setContentText(NativeText.get(context, R.string.ns_alarm_text))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
@@ -126,21 +126,17 @@ class AlarmController(
     @Synchronized
     override fun elevate(settings: SentrySettings) {
         if (active) return
-        val intent = PendingIntent.getActivity(
-            context, 1002,
-            Intent(context, AlarmActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         notificationManager.notify(
             PRE_ALARM_NOTIFICATION_ID,
             NotificationCompat.Builder(context, ALARM_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle("NearSentry: trusted device is out of range")
-                .setContentText("The alarm will start unless it comes back.")
+                .setContentTitle(NativeText.get(context, R.string.ns_pre_alarm_title))
+                .setContentText(NativeText.get(context, R.string.ns_monitor_grace_text))
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setOnlyAlertOnce(true)
-                .setContentIntent(intent)
+                // The app, not AlarmActivity: that screen closes itself unless a full alarm is running.
+                .setContentIntent(MonitoringNotification.launchIntent(context))
                 .build(),
         )
         if (settings.vibrationEnabled) {
@@ -241,7 +237,7 @@ class AlarmController(
                 )
                 Log.i(
                     TAG,
-                    "Alarm stream volume raised from $previousAlarmVolume to $maxVolume",
+                    "Alarm stream volume set from $previousAlarmVolume to $target of $maxVolume",
                 )
             } catch (error: SecurityException) {
                 Log.w(TAG, "Unable to raise alarm stream volume", error)
@@ -319,10 +315,10 @@ class AlarmController(
         notificationManager.createNotificationChannel(
             NotificationChannel(
                 ALARM_CHANNEL,
-                "NearSentry alarms",
+                NativeText.get(context, R.string.ns_channel_alarms),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Security separation alarms"
+                description = NativeText.get(context, R.string.ns_channel_alarms_about)
                 setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
@@ -331,10 +327,10 @@ class AlarmController(
         notificationManager.createNotificationChannel(
             NotificationChannel(
                 MONITORING_CHANNEL,
-                "NearSentry protection",
+                NativeText.get(context, R.string.ns_channel_protection),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Persistent protection status while NearSentry is armed"
+                description = NativeText.get(context, R.string.ns_channel_protection_about)
                 setSound(null, null)
             },
         )
@@ -345,7 +341,7 @@ class AlarmController(
         const val ALARM_CHANNEL = "nearsentry_alarm_v1"
         const val MONITORING_CHANNEL = "nearsentry_monitoring_v1"
         const val ALARM_NOTIFICATION_ID = 4102
-        const val PRE_ALARM_NOTIFICATION_ID = 4103
+        const val PRE_ALARM_NOTIFICATION_ID = 4105
         const val MONITORING_NOTIFICATION_ID = 4101
     }
 }

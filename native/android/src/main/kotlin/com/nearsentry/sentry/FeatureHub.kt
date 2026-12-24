@@ -15,6 +15,7 @@ class FeatureHub(
     private val location: LocationSource,
     private val phoneLocker: PhoneLocker,
     private val epochSeconds: () -> Long,
+    vault: SecretVault = NoSecretVault,
 ) {
     var features: FeatureSettings = FeatureSettings.fromJson(store.blob(FeatureSettings.KEY))
         private set
@@ -22,7 +23,7 @@ class FeatureHub(
     val journal = SecurityJournal(store)
     val reliability = ReliabilityStats(store)
     val power = PowerStats(store)
-    val transport = TransportAuth(store)
+    val transport = TransportAuth(store, vault, epochSeconds)
     var tamper: List<TamperFinding> = emptyList()
         private set
     var lastPlan: EffectPlan? = null
@@ -33,6 +34,7 @@ class FeatureHub(
     private val elevateTimer = DeadlineTimer(clock, scheduler)
     private val locateTimer = DeadlineTimer(clock, scheduler)
     private var graceStartedMs = 0L
+    private var incidentStartedMs: Long? = null
     private var previousFailing: List<String> = emptyList()
     private var lastWallMs = 0L
     private var lastMonoMs = 0L
@@ -74,13 +76,29 @@ class FeatureHub(
         if (changed.isNotEmpty()) note("features", "changed:" + changed.sorted().joinToString(","))
     }
 
+    /** After a restore. A restored phone-lock switch is only kept when this phone actually granted the lock. */
+    fun reloadFeatures() {
+        val stored = FeatureSettings.fromJson(store.blob(FeatureSettings.KEY))
+        features = if (stored.phoneLockOnTheft && phoneLocker.capability() != LockCapability.AVAILABLE) {
+            stored.copy(phoneLockOnTheft = false).also { store.saveBlob(FeatureSettings.KEY, it.toJson()) }
+        } else {
+            stored
+        }
+    }
+
     // ------------------------------------------------------------ stages
+
+    /** 0.1.0.35: the last known fix, or null ("unknown") when it is too old to describe this incident. */
+    private fun incidentFix(): LocationFix? {
+        if (!features.recordLocation) return null
+        return location.lastFix()?.takeIf { it.ageMs(epochSeconds() * 1000) <= INCIDENT_FIX_MAX_AGE_MS }
+    }
 
     /** Called when the coordinator enters GRACE. [onElevate] runs at half of the original grace. */
     fun onGraceEntered(graceDeadlineMs: Long, trigger: String, graceMs: Long, revision: Long, onElevate: () -> Unit) {
         graceStartedMs = clock.elapsedMs()
-        val fix = if (features.recordLocation) location.lastFix() else null
-        incidents.begin(trigger, epochSeconds(), graceMs, revision, fix)
+        if (incidents.current() == null) incidentStartedMs = graceStartedMs
+        incidents.begin(trigger, epochSeconds(), graceMs, revision, incidentFix())
         note("grace", trigger)
         val at = if (features.elevatedStage) AlarmLifecycle.elevateAtMs(graceStartedMs, graceDeadlineMs) else null
         if (at != null) {
@@ -110,9 +128,10 @@ class FeatureHub(
     /** Alarm entered: advance to FULL, start extra channels, lock the phone when the owner enabled and granted it. */
     fun onAlarmEntered(plan: EffectPlan, reason: String) {
         elevateTimer.cancel()
+        stopLocating()
         if (incidents.current() == null) {
-            incidents.begin(reason, epochSeconds(), 0, store.settings().configRevision,
-                if (features.recordLocation) location.lastFix() else null)
+            incidentStartedMs = clock.elapsedMs()
+            incidents.begin(reason, epochSeconds(), 0, store.settings().configRevision, incidentFix())
         }
         incidents.advance(AlarmStage.FULL)
         note("alarm", reason)
@@ -129,7 +148,8 @@ class FeatureHub(
 
     fun onIncidentEnded(outcome: String) {
         elevateTimer.cancel()
-        incidents.close(outcome, epochSeconds())
+        incidents.close(outcome, epochSeconds(), incidentStartedMs?.let { (clock.elapsedMs() - it).coerceAtLeast(0) })
+        incidentStartedMs = null
         note("incident_end", outcome)
     }
 
@@ -162,6 +182,8 @@ class FeatureHub(
         if (!start) { stopLocating(); return true }
         if (!features.findPhone) { note("find_phone", "refused_disabled"); return false }
         if (state == NativeProtectionState.ALARM) return false
+        // Repeated requests neither restart nor extend the bounded sound.
+        if (locating) return true
         locating = true
         alarm.locate(true)
         locateTimer.start(clock.elapsedMs() + LOCATE_MAX_MS) { stopLocating() }
@@ -175,7 +197,11 @@ class FeatureHub(
         locateTimer.cancel()
         alarm.locate(false)
         note("find_phone", "stopped")
+        onLocatingEnded()
     }
+
+    /** Lets the coordinator tell the watch that the phone is quiet again, whatever ended the sound. */
+    var onLocatingEnded: () -> Unit = {}
 
     // ----------------------------------------------------------- tamper
 
@@ -205,8 +231,42 @@ class FeatureHub(
 
     // ------------------------------------------------------ diagnostics
 
-    fun diagnostics(input: DiagnosticInputs): List<Map<String, Any?>> =
-        SelfDiagnostics.run(input.copy(journalIntact = journal.verify().ok, tamper = tamper)).map { it.toMap() }
+    fun diagnostics(raw: DiagnosticInputs): Map<String, Any?> {
+        val input = raw.copy(
+            journalIntact = journal.verify().ok, tamper = tamper, storageWritable = storageWritable(),
+            linkPaired = transport.paired, linkKeyLost = transport.keyLost,
+        )
+        val checks = SelfDiagnostics.checks(input)
+        val failing = checks.filter { it.status == "unavailable" || it.status == "degraded" }.map { it.id }
+        val history = recordDiagnosticRun(failing)
+        return mapOf(
+            "checkedEpochSeconds" to epochSeconds(),
+            "findings" to SelfDiagnostics.run(input).map { it.toMap() },
+            "checks" to checks.map { c -> c.toMap(epochSeconds()) + ("failedRuns" to history.count { c.id in it }) },
+            "runs" to history.size,
+        )
+    }
+
+    private fun storageWritable(): Boolean = try {
+        val probe = epochSeconds().toString()
+        store.saveBlob(PROBE_KEY, probe)
+        store.blob(PROBE_KEY) == probe
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Remembers which checks failed in the last [DIAGNOSTIC_RUNS] runs, so a recurring problem stands out. */
+    private fun recordDiagnosticRun(failing: List<String>): List<List<String>> {
+        val runs = runCatching {
+            val array = org.json.JSONArray(store.blob(DIAGNOSTICS_KEY) ?: "[]")
+            (0 until array.length()).map { i -> array.getString(i).split(',').filter { it.isNotEmpty() } }
+        }.getOrDefault(emptyList())
+        val next = (runs + listOf(failing)).takeLast(DIAGNOSTIC_RUNS)
+        runCatching { store.saveBlob(DIAGNOSTICS_KEY, org.json.JSONArray(next.map { it.joinToString(",") }).toString()) }
+        return next
+    }
+
+    fun clearDiagnosticRuns() = store.saveBlob(DIAGNOSTICS_KEY, "[]")
 
     fun snapshot(nowMs: Long, state: NativeProtectionState, deadlineMs: Long?): Map<String, Any?> = mapOf(
         "features" to features.toMap(),
@@ -217,12 +277,17 @@ class FeatureHub(
         "phoneLock" to phoneLocker.capability().name.lowercase(),
         "tamper" to tamper.map { it.toMap() },
         "journalIntact" to journal.verify().ok,
-        "transport" to transport.status(),
         "language" to language,
     )
 
     companion object {
         const val LOCATE_MAX_MS = 60_000L
+
+        /** An older position says little about where the separation happened; it is stored as unknown. */
+        const val INCIDENT_FIX_MAX_AGE_MS = 30L * 60 * 1000
+        const val DIAGNOSTIC_RUNS = 20
+        const val DIAGNOSTICS_KEY = "diagnostics"
+        private const val PROBE_KEY = "storageProbe"
         const val LANGUAGE_KEY = "language"
         val LANGUAGES = setOf("system", "en", "he", "ru", "es", "fr", "de")
     }

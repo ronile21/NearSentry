@@ -1008,7 +1008,7 @@ class WatchSynchronizationTest {
         assertTrue(rig.store.flightStarted > 0)
         assertTrue(rig.notifier.challengeClearCount >= 1)
         val flight = rig.watch.sent.last { it["command"] == "FLIGHT" }
-        assertEquals(ProtectionCoordinator.FLIGHT_MAX_SECONDS * 1000, flight["flightMs"])
+        assertEquals((ProtectionCoordinator.FLIGHT_MAX_SECONDS * 1000).toInt(), flight["flightMs"])
         rig.time.advance(10 * 60 * 1000L)
         assertEquals("no alarm after a confirmed challenge", 0, rig.alarm.startCount)
         assertEquals(NativeProtectionState.FLIGHT, rig.state)

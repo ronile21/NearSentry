@@ -42,7 +42,7 @@ class AndroidAdaptersTest {
     @Test
     fun monitoringNotificationNeverClaimsProtectionWhenDegraded() {
         val titles = NativeProtectionState.values().associateWith {
-            MonitoringNotification.build(context, it, "msg")
+            MonitoringNotification.build(context, it)
                 .extras.getString("android.title").orEmpty()
         }
         assertTrue(titles.getValue(NativeProtectionState.PROTECTED).contains("active"))

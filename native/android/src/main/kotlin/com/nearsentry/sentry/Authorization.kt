@@ -1,5 +1,7 @@
 package com.nearsentry.sentry
 
+import androidx.annotation.StringRes
+
 /**
  * 0.1.0.17 - one place that says which action needs the owner's fingerprint/PIN.
  *
@@ -7,19 +9,22 @@ package com.nearsentry.sentry
  * present after a security event, needs authentication; anything that only adds protection does not.
  * No biometric material is ever stored or inspected: Android's BiometricPrompt returns success/failure.
  */
-enum class AuthAction(val title: String, val subtitle: String) {
-    DISMISS_ALARM("Dismiss alarm", "Authenticate to stop the alarm and switch protection off"),
-    CONFIRM_CHALLENGE("Confirm it is you", "NearSentry will switch to flight mode (separation is not monitored)"),
-    DECLARE_FLIGHT("Declare flight / sleep mode", "NearSentry will NOT monitor separation until you end it"),
-    DISARM("Switch protection off", "Authenticate to switch NearSentry protection off"),
-    WEAKEN_SETTINGS("Reduce protection", "This change makes protection easier to defeat"),
-    CHANGE_ANCHOR("Change trusted device", "Authenticate to replace the trusted watch"),
-    LEAVE_MAXIMUM("Leave maximum protection", "Authenticate to leave the locked profile"),
-    CHANGE_AUTOMATION("Change automatic profiles", "Automatic profiles can select weaker protection"),
-    EXPORT_BACKUP("Export configuration", "Authenticate to export an encrypted configuration backup"),
-    IMPORT_BACKUP("Restore configuration", "Authenticate to restore a configuration backup"),
-    DELETE_DATA("Delete stored data", "Authenticate to delete incident and journal data"),
-    ENABLE_PHONE_LOCK("Phone lock on theft event", "Authenticate to change the phone lock setting"),
+enum class AuthAction(@StringRes val title: Int, @StringRes val subtitle: Int) {
+    DISMISS_ALARM(R.string.ns_ask_dismiss, R.string.ns_ask_dismiss_about),
+    CONFIRM_CHALLENGE(R.string.ns_ask_challenge, R.string.ns_ask_flight_about),
+    DECLARE_FLIGHT(R.string.ns_ask_flight, R.string.ns_ask_flight_about),
+    DISARM(R.string.ns_ask_disarm, R.string.ns_ask_disarm_about),
+    WEAKEN_SETTINGS(R.string.ns_ask_weaken, R.string.ns_ask_weaken_about),
+    CHANGE_ANCHOR(R.string.ns_ask_anchor, R.string.ns_ask_anchor_about),
+    LEAVE_MAXIMUM(R.string.ns_ask_leave, R.string.ns_ask_weaken_about),
+    CHANGE_AUTOMATION(R.string.ns_ask_automation, R.string.ns_ask_automation_about),
+    EXPORT_BACKUP(R.string.ns_ask_export, R.string.ns_ask_export_about),
+    IMPORT_BACKUP(R.string.ns_ask_import, R.string.ns_ask_import_about),
+    DELETE_DATA(R.string.ns_ask_delete, R.string.ns_ask_delete_about),
+    PAIR_WATCH(R.string.ns_ask_pair, R.string.ns_ask_pair_about),
+    UNPAIR_WATCH(R.string.ns_ask_unpair, R.string.ns_ask_unpair_about),
+    EXPORT_JOURNAL(R.string.ns_ask_journal, R.string.ns_ask_journal_about),
+    ENABLE_PHONE_LOCK(R.string.ns_ask_lock, R.string.ns_ask_lock_about),
 }
 
 enum class AuthRequirement { NONE, STRONG }
@@ -48,8 +53,11 @@ object AuthorizationMatrix {
         "find.watchRequest" to AuthRequirement.NONE,
         "features.weaken" to AuthRequirement.STRONG,
         "features.strengthen" to AuthRequirement.NONE,
-        "transport.off" to AuthRequirement.STRONG,
-        "transport.enable" to AuthRequirement.NONE,
+        "link.pair" to AuthRequirement.STRONG,
+        "link.unpair" to AuthRequirement.STRONG,
+        "journal.export" to AuthRequirement.STRONG,
+        "incident.delete" to AuthRequirement.STRONG,
+        "incident.label" to AuthRequirement.NONE,
     )
 }
 

@@ -2,29 +2,28 @@ package com.nearsentry.sentry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StatusSurfacesTest {
     @Test
     fun protectedIsShownOnlyForTheProtectedStateWithoutFindings() {
         for (state in NativeProtectionState.values()) {
-            val p = StatusPresentation.of(state, null, attention = false)
+            val p = StatusPresentation.of(state, attention = false)
             assertEquals(state.name, state == NativeProtectionState.PROTECTED, p.trusted)
-            if (state != NativeProtectionState.PROTECTED) assertFalse(p.label.equals("Protected", ignoreCase = true))
+            if (state != NativeProtectionState.PROTECTED) assertNotEquals(R.string.ns_state_protected, p.label)
         }
-        val warned = StatusPresentation.of(NativeProtectionState.PROTECTED, null, attention = true)
+        val warned = StatusPresentation.of(NativeProtectionState.PROTECTED, attention = true)
         assertFalse("a tamper finding must not look reassuring", warned.trusted)
-        assertTrue(warned.label.contains("check"))
+        assertEquals(R.string.ns_state_check, warned.label)
     }
 
     @Test
     fun flightDegradedAndAlarmAreNeverPresentedAsHealthy() {
-        assertTrue(StatusPresentation.of(NativeProtectionState.FLIGHT, null, false).detail.contains("NOT monitored"))
-        assertEquals("Not protected", StatusPresentation.of(NativeProtectionState.DEGRADED, "bluetooth_off", false).label)
-        assertEquals("bluetooth_off", StatusPresentation.of(NativeProtectionState.DEGRADED, "bluetooth_off", false).detail)
-        assertEquals("ALARM", StatusPresentation.of(NativeProtectionState.ALARM, null, false).label)
+        assertEquals(R.string.ns_state_flight_about, StatusPresentation.of(NativeProtectionState.FLIGHT, false).detail)
+        assertEquals(R.string.ns_state_degraded, StatusPresentation.of(NativeProtectionState.DEGRADED, false).label)
+        assertEquals(R.string.ns_state_alarm, StatusPresentation.of(NativeProtectionState.ALARM, false).label)
     }
 
     @Test
@@ -32,16 +31,16 @@ class StatusSurfacesTest {
         val r = Rig()
         val seen = mutableListOf<StatusPresentation>()
         r.coordinator.setSurfaceListener { seen += it }
-        assertEquals("immediately reports the current state", "Off", seen.single().label)
+        assertEquals("immediately reports the current state", R.string.ns_state_off, seen.single().label)
         r.armAndProtect()
-        assertEquals("Protected", seen.last().label)
+        assertEquals(R.string.ns_state_protected, seen.last().label)
         val countBefore = seen.size
         r.coordinator.publishSnapshot()
         assertEquals("identical presentation is not re-published", countBefore, seen.size)
         r.emit(AnchorStatus.ABSENT)
-        assertEquals("Watch lost", seen.last().label)
+        assertEquals(R.string.ns_state_lost, seen.last().label)
         r.time.advance(3_000)
-        assertEquals("ALARM", seen.last().label)
+        assertEquals(R.string.ns_state_alarm, seen.last().label)
     }
 
     @Test
@@ -54,6 +53,6 @@ class StatusSurfacesTest {
         r.wallSeconds += 3_600 // the clock was set forward without real time passing: a tamper finding
         r.coordinator.onHealthTick()
         r.coordinator.publishSnapshot()
-        assertNotNull(seen.lastOrNull { it.label.contains("check") })
+        assertNotNull(seen.lastOrNull { it.label == R.string.ns_state_check })
     }
 }

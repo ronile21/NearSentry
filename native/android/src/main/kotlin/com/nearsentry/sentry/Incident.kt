@@ -21,6 +21,13 @@ data class Incident(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val accuracyM: Float? = null,
+    /** When Android obtained that fix and from which provider: a last-known position is never a live one. */
+    val fixEpochSeconds: Long? = null,
+    val fixProvider: String? = null,
+    /** 0.1.0.44: the owner's own verdict ([LABELS]); null = never judged, which is NOT counted as a false alarm. */
+    val label: String? = null,
+    /** 0.1.0.44: monotonic duration from loss to the end of the incident; null when the process restarted meanwhile. */
+    val durationMs: Long? = null,
 ) {
     val open: Boolean get() = outcome == null
 
@@ -30,14 +37,20 @@ data class Incident(
         .put("outcome", outcome ?: JSONObject.NULL).put("ended", endedEpochSeconds)
         .put("lat", latitude ?: JSONObject.NULL).put("lon", longitude ?: JSONObject.NULL)
         .put("acc", accuracyM?.toDouble() ?: JSONObject.NULL)
+        .put("fixAt", fixEpochSeconds ?: JSONObject.NULL).put("fixBy", fixProvider ?: JSONObject.NULL)
+        .put("label", label ?: JSONObject.NULL).put("dur", durationMs ?: JSONObject.NULL)
 
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id, "trigger" to trigger, "startedEpochSeconds" to startedEpochSeconds, "graceMs" to graceMs,
         "stage" to stage.name.lowercase(), "outcome" to outcome, "endedEpochSeconds" to endedEpochSeconds,
         "latitude" to latitude, "longitude" to longitude, "accuracyM" to accuracyM,
+        "fixAgeSeconds" to fixEpochSeconds?.let { (startedEpochSeconds - it).coerceAtLeast(0) },
+        "fixProvider" to fixProvider, "label" to label, "durationMs" to durationMs,
     )
 
     companion object {
+        val LABELS = setOf("false_alarm", "real")
+
         fun fromJson(json: JSONObject) = Incident(
             id = json.getString("id"), trigger = json.optString("trigger"),
             startedEpochSeconds = json.optLong("started"), graceMs = json.optLong("graceMs"),
@@ -48,6 +61,10 @@ data class Incident(
             latitude = if (json.isNull("lat")) null else json.optDouble("lat"),
             longitude = if (json.isNull("lon")) null else json.optDouble("lon"),
             accuracyM = if (json.isNull("acc")) null else json.optDouble("acc").toFloat(),
+            fixEpochSeconds = if (json.isNull("fixAt")) null else json.optLong("fixAt"),
+            fixProvider = if (json.isNull("fixBy")) null else json.optString("fixBy"),
+            label = if (json.isNull("label")) null else json.optString("label").takeIf { it in LABELS },
+            durationMs = if (json.isNull("dur")) null else json.optLong("dur"),
         )
     }
 }
@@ -86,6 +103,7 @@ class IncidentLog(private val store: SentryStore, private val maxEntries: Int = 
             id = UUID.randomUUID().toString(), trigger = trigger.take(60), startedEpochSeconds = nowEpochSeconds,
             graceMs = graceMs, policyRevision = policyRevision, stage = AlarmStage.WARNING,
             latitude = fix?.latitude, longitude = fix?.longitude, accuracyM = fix?.accuracyM,
+            fixEpochSeconds = fix?.let { it.timeEpochMs / 1000 }, fixProvider = fix?.provider?.take(20),
         )
         items.add(incident)
         persist()
@@ -101,10 +119,29 @@ class IncidentLog(private val store: SentryStore, private val maxEntries: Int = 
         return true
     }
 
-    fun close(outcome: String, nowEpochSeconds: Long) {
+    fun close(outcome: String, nowEpochSeconds: Long, durationMs: Long? = null) {
         val incident = current() ?: return
-        items[items.lastIndex] = incident.copy(outcome = outcome.take(60), endedEpochSeconds = nowEpochSeconds)
+        items[items.lastIndex] = incident.copy(
+            outcome = outcome.take(60), endedEpochSeconds = nowEpochSeconds, durationMs = durationMs,
+        )
         persist()
+    }
+
+    /** Owner feedback on a CLOSED incident; null removes it. False when the incident is unknown or still open. */
+    fun label(id: String, label: String?): Boolean {
+        require(label == null || label in Incident.LABELS) { "unknown incident label" }
+        val index = items.indexOfFirst { it.id == id && !it.open }
+        if (index < 0) return false
+        items[index] = items[index].copy(label = label)
+        persist()
+        return true
+    }
+
+    /** Removes one closed incident with its location. A running incident cannot be deleted. */
+    fun delete(id: String): Boolean {
+        val removed = items.removeAll { it.id == id && !it.open }
+        if (removed) persist()
+        return removed
     }
 
     fun clear() {

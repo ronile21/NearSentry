@@ -260,7 +260,7 @@ class AutoProfileAndWarningIntegrationTest {
         val warn = r.watch.sent.lastOrNull { it["command"] == "WARN" }
         assertNotNull(warn)
         assertEquals("link_unstable", warn!!["reason"])
-        assertEquals(10_000L, warn["warnMs"])
+        assertEquals(10_000, warn["warnMs"])
         assertFalse("WARN is not a tracked/acknowledged command", "WARN" in WatchProtocol.RELIABLE_COMMANDS)
         @Suppress("UNCHECKED_CAST")
         assertEquals("link_unstable", (r.coordinator.snapshot()["earlyWarning"] as Map<String, Any?>)["reason"])

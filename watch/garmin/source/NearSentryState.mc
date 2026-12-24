@@ -16,6 +16,10 @@ module NearSentryState {
     const KEY_WARN_UNTIL = "warnUntil";
     const KEY_BIDI = "bidirectional";
     const KEY_WARN_REASON = "warnReason";
+    const KEY_VIBRATE = "effectVibrate";
+    const KEY_TONE = "effectTone";
+    const KEY_LAST_PHONE_AT = "lastPhoneAt";
+    const KEY_UNCONFIRMED = "unconfirmed";
 
     function isArmed() { return Storage.getValue(KEY_ARMED) == true; }
     function setArmed(value) { Storage.setValue(KEY_ARMED, value == true); }
@@ -75,6 +79,67 @@ module NearSentryState {
         var value = data["bidi"];
         if (value instanceof Lang.Boolean) { Storage.setValue(KEY_BIDI, value); }
         else { Storage.setValue(KEY_BIDI, true); }
+    }
+
+    // 0.1.0.12 effect switches of the owner; absent means on. The alarm is always shown on the screen.
+    function mayVibrate() { return Storage.getValue(KEY_VIBRATE) != false; }
+    function mayPlayTone() { return Storage.getValue(KEY_TONE) != false; }
+
+    // Last message that really came from the phone (Unix seconds), or null.
+    function lastPhoneAt() {
+        var value = Storage.getValue(KEY_LAST_PHONE_AT);
+        return value instanceof Lang.Number ? value : null;
+    }
+
+    // The watch changed something and the phone has not answered yet.
+    function isUnconfirmed() { return Storage.getValue(KEY_UNCONFIRMED) == true; }
+    function setUnconfirmed(value) { Storage.setValue(KEY_UNCONFIRMED, value == true); }
+
+    // The lasting effect of one accepted command. The app and the background delegate both use this function, so the
+    // two can not drift apart. A message made on the watch itself has no "protocol" and changes no phone setting.
+    function apply(command, data) as Void {
+        setLastCommand(command);
+        clearWarning();
+        if (data["protocol"] != null) {
+            Storage.setValue(KEY_LAST_PHONE_AT, Time.now().value());
+            setUnconfirmed(false);
+            setGraceMs(graceFrom(data));
+            setBidirectionalFrom(data);
+            Storage.setValue(KEY_VIBRATE, data["alert"] != false);
+            Storage.setValue(KEY_TONE, data["tone"] != false);
+            var autoClear = autoClearFrom(data);
+            if (autoClear != null) { setAutoClear(autoClear); }
+        }
+
+        if (command.equals("FLIGHT")) {
+            // Planned link loss: stay armed, no alarm until ARMED/ALARM/DISARMED or expiry.
+            quiet(true);
+            setFlightFor(flightMsFrom(data));
+        } else if (command.equals("ARMED")) {
+            clearFlight();
+            quiet(true);
+        } else if (command.equals("DISARMED") || command.equals("ALARM_STOP")) {
+            clearFlight();
+            quiet(false);
+        } else if (command.equals("ALARM") || command.equals("TEST_ALARM")) {
+            clearFlight();
+            // A repeated ALARM ("authenticate on the phone") must not undo the owner's MUTE on the watch.
+            if (!isAlarmPending()) { setAlarmMuted(false); }
+            setAlarmPending(true);
+            setAlarmRecoverable(command.equals("ALARM") && isAutoClear());
+            var reason = reasonFrom(data);
+            setLastReason(reason.length() > 0 ? reason : "phone_alarm");
+        } else {
+            return;
+        }
+        NearSentryBackgroundPolicy.sync(isArmed());
+    }
+
+    function quiet(armed) as Void {
+        setArmed(armed);
+        setAlarmPending(false);
+        setAlarmMuted(false);
+        setAlarmRecoverable(false);
     }
 
     // 0.1.0.11 advisory early warning: expires by itself and is cleared by any state command.

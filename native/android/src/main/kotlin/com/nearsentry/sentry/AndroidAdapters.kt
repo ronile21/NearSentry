@@ -157,21 +157,22 @@ object MonitoringNotification {
     fun build(
         context: Context,
         state: NativeProtectionState,
-        message: String,
     ): Notification {
-        val title = when (state) {
-            NativeProtectionState.PROTECTED -> "NearSentry protection active"
-            NativeProtectionState.ARMING -> "NearSentry is validating protection"
-            NativeProtectionState.GRACE -> "NearSentry: trusted device connection lost"
-            NativeProtectionState.ALARM -> "NearSentry ALARM"
-            NativeProtectionState.DEGRADED -> "NearSentry protection DEGRADED"
-            NativeProtectionState.DISARMED -> "NearSentry protection is off"
-            NativeProtectionState.CHALLENGE -> "NearSentry: confirm it is you"
-            NativeProtectionState.FLIGHT -> "NearSentry FLIGHT MODE: separation is NOT monitored"
+        val (title, text) = when (state) {
+            NativeProtectionState.PROTECTED -> R.string.ns_monitor_protected to R.string.ns_monitor_protected_text
+            NativeProtectionState.ARMING -> R.string.ns_monitor_arming to R.string.ns_monitor_arming_text
+            NativeProtectionState.GRACE -> R.string.ns_monitor_grace to R.string.ns_monitor_grace_text
+            NativeProtectionState.ALARM -> R.string.ns_monitor_alarm to R.string.ns_monitor_alarm_text
+            NativeProtectionState.DEGRADED -> R.string.ns_monitor_degraded to R.string.ns_monitor_degraded_text
+            NativeProtectionState.DISARMED -> R.string.ns_monitor_off to R.string.ns_monitor_off_text
+            NativeProtectionState.CHALLENGE -> R.string.ns_monitor_challenge to R.string.ns_monitor_challenge_text
+            NativeProtectionState.FLIGHT -> R.string.ns_monitor_flight to R.string.ns_monitor_flight_text
         }
+        val strings = NativeText.context(context)
+        val message = strings.getString(text)
         return NotificationCompat.Builder(context, AlarmController.MONITORING_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle(title)
+            .setContentTitle(strings.getString(title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setOngoing(true)
@@ -200,10 +201,10 @@ class AndroidHealthNotifier(private val context: Context) : HealthNotifier {
         manager.createNotificationChannel(
             NotificationChannel(
                 HEALTH_CHANNEL,
-                "NearSentry protection health",
+                NativeText.get(context, R.string.ns_channel_health),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Raised when protection is degraded and cannot be trusted"
+                description = NativeText.get(context, R.string.ns_channel_health_about)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )
@@ -212,19 +213,17 @@ class AndroidHealthNotifier(private val context: Context) : HealthNotifier {
     override fun showStatus(state: NativeProtectionState, message: String) {
         manager.notify(
             AlarmController.MONITORING_NOTIFICATION_ID,
-            MonitoringNotification.build(context, state, message),
+            MonitoringNotification.build(context, state),
         )
     }
 
     override fun degraded(reason: String) {
+        val text = NativeText.get(context, R.string.ns_degraded_text, reason)
         val notification = NotificationCompat.Builder(context, HEALTH_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle("NearSentry is NOT protecting this phone")
-            .setContentText("Monitoring is degraded: $reason")
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText("Monitoring is degraded ($reason). Open NearSentry to restore protection."),
-            )
+            .setContentTitle(NativeText.get(context, R.string.ns_degraded_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(false)
@@ -239,6 +238,7 @@ class AndroidHealthNotifier(private val context: Context) : HealthNotifier {
 
     override fun showChallenge(windowMs: Long) {
         val seconds = (windowMs / 1000).coerceAtLeast(1)
+        val text = NativeText.get(context, R.string.ns_challenge_text)
         val open = PendingIntent.getActivity(
             context,
             CHALLENGE_REQUEST_CODE,
@@ -249,14 +249,9 @@ class AndroidHealthNotifier(private val context: Context) : HealthNotifier {
         )
         val notification = NotificationCompat.Builder(context, HEALTH_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle("Is it you? Confirm within $seconds s")
-            .setContentText("Bluetooth or airplane mode changed. Authenticate or the alarm will sound.")
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "Bluetooth or airplane mode changed while NearSentry was protecting this phone. " +
-                        "Authenticate within $seconds seconds, otherwise the alarm will sound.",
-                ),
-            )
+            .setContentTitle(NativeText.get(context, R.string.ns_challenge_title, seconds))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
