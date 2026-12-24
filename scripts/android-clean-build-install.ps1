@@ -85,9 +85,13 @@ Write-Host "      Phone: $model (API $sdk)"
 
 # ---------------------------------------------------------------- uninstall
 Step "[2/7] Stopping the app$(if ($Uninstall) { ' and uninstalling it' })..."
+# Windows PowerShell 5.1 turns redirected error output of a program into a terminating error when the preference
+# is "Stop"; "not installed" is not a reason to stop here.
+$ErrorActionPreference = "Continue"
 & adb @adbArgs shell am force-stop $package 2>$null | Out-Null
+if ($Uninstall) { & adb @adbArgs uninstall $package 2>$null | Out-Null }
+$ErrorActionPreference = "Stop"
 if ($Uninstall) {
-    & adb @adbArgs uninstall $package 2>$null | Out-Null
     Write-Host "      Old installation removed (or was not installed)."
 } else {
     Write-Host "      Stopped. Existing data is kept."
