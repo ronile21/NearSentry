@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/protection_controller.dart';
+import '../l10n/tr.dart';
 import '../widgets/telemetry_tile.dart';
 
 class HistoryScreen extends StatelessWidget {
@@ -11,10 +12,11 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (controller.telemetry.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text('No protection events have been recorded yet.'),
+          padding: const EdgeInsets.all(32),
+          child:
+              Text(tr(context, 'No protection events have been recorded yet.')),
         ),
       );
     }

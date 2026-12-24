@@ -3,29 +3,34 @@
     android:id="@+id/nearsentry_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F5F5"
+    android:background="@color/ns_widget_background"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="8dp">
 
     <TextView
         android:id="@+id/nearsentry_widget_label"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="26dp"
+        android:autoSizeMaxTextSize="20sp"
+        android:autoSizeMinTextSize="12sp"
+        android:autoSizeTextType="uniform"
+        android:maxLines="1"
         android:text="NearSentry"
-        android:textSize="20sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/nearsentry_widget_detail"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#424242"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/ns_widget_text"
         android:textSize="13sp" />
 
     <Chronometer
         android:id="@+id/nearsentry_widget_age"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#616161"
+        android:textColor="@color/ns_widget_text"
         android:textSize="11sp" />
 </LinearLayout>

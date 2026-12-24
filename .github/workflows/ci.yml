@@ -80,7 +80,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # The Android SDK is preinstalled on ubuntu-latest (ANDROID_HOME); setup-android@v3 crashed there.
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.35.7

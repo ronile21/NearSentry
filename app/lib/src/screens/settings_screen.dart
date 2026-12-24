@@ -81,28 +81,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Protection', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Protection'),
+            style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
-        Text('Grace interval: $grace seconds'),
+        Text(tr(context, 'Grace: {n} s', {'n': grace})),
         Slider(
           value: grace.toDouble(),
           min: 1,
           max: 15,
           divisions: 14,
-          label: '$grace s',
+          label: tr(context, '{n} s', {'n': grace}),
           onChanged: (value) => setState(() => grace = value.round()),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: sound,
           onChanged: (value) => setState(() => sound = value),
-          title: const Text('Alarm sound'),
+          title: Text(tr(context, 'Alarm sound')),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: vibration,
           onChanged: (value) => setState(() => vibration = value),
-          title: const Text('Alarm vibration'),
+          title: Text(tr(context, 'Alarm vibration')),
         ),
         Text(tr(context, 'Alarm volume: {n}%', {'n': alarmVolume})),
         Slider(
@@ -182,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         const SizedBox(height: 8),
         Text(
-          'When the trusted device comes back after a real alarm',
+          tr(context, 'When the watch comes back after an alarm'),
           style: Theme.of(context).textTheme.titleSmall,
         ),
         RadioGroup<String>(
@@ -190,41 +191,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (value) => setState(
             () => alarmClearPolicy = AlarmClearPolicy.normalize(value),
           ),
-          child: const Column(
+          child: Column(
             children: [
               RadioListTile<String>(
-                key: Key('policyRequireAuth'),
+                key: const Key('policyRequireAuth'),
                 contentPadding: EdgeInsets.zero,
                 value: AlarmClearPolicy.requireAuth,
-                title: Text('Keep alarming until I authenticate (recommended)'),
+                title: Text(tr(context,
+                    'Keep alarming until I authenticate (recommended)')),
                 subtitle: Text(
-                  'Fingerprint or PIN on the phone is the only way to stop a real alarm.',
+                  tr(context,
+                      'Fingerprint or PIN on the phone is the only way to stop a real alarm.'),
                 ),
               ),
               RadioListTile<String>(
-                key: Key('policyAutoClear'),
+                key: const Key('policyAutoClear'),
                 contentPadding: EdgeInsets.zero,
                 value: AlarmClearPolicy.autoClear,
-                title: Text('Stop the alarm automatically'),
+                title: Text(tr(context, 'Stop the alarm automatically')),
                 subtitle: Text(
-                  'Anyone who brings the watch near the phone silences it without authentication.',
+                  tr(context,
+                      'Anyone who brings the watch near the phone silences it without authentication.'),
                 ),
               ),
             ],
           ),
         ),
         const Divider(height: 32),
-        Text('Diagnostics', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Diagnostics'),
+            style: Theme.of(context).textTheme.titleLarge),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: simulation,
           onChanged: (value) => setState(() => simulation = value),
-          title: const Text('Developer simulation mode'),
-          subtitle: const Text(
-            'Clearly separates simulated anchor events from real Garmin monitoring.',
-          ),
+          title: Text(tr(context, 'Developer simulation mode')),
+          subtitle: Text(tr(context,
+              'For testing only. The watch is not monitored in this mode.')),
         ),
-        Text('Telemetry retention: $retention events'),
+        Text(tr(context, 'Keep the last {n} events', {'n': retention})),
         Slider(
           value: retention.toDouble(),
           min: 50,
@@ -233,13 +237,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (value) => setState(() => retention = value.round()),
         ),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _save, child: const Text('Save settings')),
+        FilledButton(
+            onPressed: _save, child: Text(tr(context, 'Save settings'))),
         const SizedBox(height: 24),
         const Divider(),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.info_outline),
-          title: const Text('About'),
+          title: Text(tr(context, 'About NearSentry')),
           subtitle: const Text(
             '${AppInfo.displayName} • v${AppInfo.version}',
           ),

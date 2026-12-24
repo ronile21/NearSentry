@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_info.dart';
+import '../l10n/tr.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -8,7 +9,7 @@ class AboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('About NearSentry')),
+      appBar: AppBar(title: Text(tr(context, 'About NearSentry'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -23,12 +24,13 @@ class AboutScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 8),
-                  Text('Version ${AppInfo.version}'),
+                  Text(tr(context, 'Version {v}', {'v': AppInfo.version})),
                   const SizedBox(height: 20),
                   const Divider(),
                   const SizedBox(height: 12),
                   Text(
-                    'Created by ${AppInfo.ownerName}',
+                    tr(context, 'Created by {name}',
+                        {'name': AppInfo.ownerName}),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (AppInfo.ownerEmail.isNotEmpty) ...[

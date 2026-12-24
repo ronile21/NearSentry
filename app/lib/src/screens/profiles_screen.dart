@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/protection_controller.dart';
+import '../l10n/codes.dart';
 import '../l10n/tr.dart';
 
 /// 0.1.0.9 profiles, 0.1.0.10 automatic selection, 0.1.0.15 maximum protection.
@@ -36,15 +37,15 @@ class ProfilesScreen extends StatelessWidget {
                   key: const Key('effectiveConfig'),
                   leading: const Icon(Icons.verified_user_outlined),
                   title: Text(tr(context, 'Effective now: {name}', {
-                    'name':
-                        effective['profileName'] ?? tr(context, 'my settings'),
+                    'name': tr(context,
+                        '${effective['profileName'] ?? 'my settings'}'),
                   })),
                   subtitle: Text(tr(
                     context,
                     'Grace {g} s, sensitivity {s}',
                     {
                       'g': effective['graceSeconds'],
-                      's': effective['sensitivity']
+                      's': codeText(context, effective['sensitivity'])
                     },
                   )),
                 ),
@@ -125,7 +126,8 @@ class ProfilesScreen extends StatelessWidget {
                   leading: Icon(rule['kind'] == 'geofence'
                       ? Icons.place_outlined
                       : Icons.schedule),
-                  title: Text('${rule['kind']} → ${rule['profileId']}'),
+                  title: Text(
+                      '${_ruleText(context, rule)} → ${_profileName(context, profiles, rule['profileId'])}'),
                   trailing: IconButton(
                     tooltip: tr(context, 'Delete'),
                     icon: const Icon(Icons.delete_outline),
@@ -141,6 +143,12 @@ class ProfilesScreen extends StatelessWidget {
                     onPressed: () => _addTimeRule(context, profiles),
                     icon: const Icon(Icons.schedule),
                     label: Text(tr(context, 'Add time rule')),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('addPlaceRule'),
+                    onPressed: () => _addPlaceRule(context, profiles),
+                    icon: const Icon(Icons.place_outlined),
+                    label: Text(tr(context, 'Add a rule for this place')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('resetCalibration'),
@@ -165,6 +173,63 @@ class ProfilesScreen extends StatelessWidget {
         : const <Map<Object?, Object?>>[];
   }
 
+  String _profileName(
+      BuildContext context, List<Map<Object?, Object?>> profiles, Object? id) {
+    for (final p in profiles) {
+      if (p['id'] == id) return tr(context, '${p['name']}');
+    }
+    return '$id';
+  }
+
+  String _ruleText(BuildContext context, Map<Object?, Object?> rule) {
+    if (rule['kind'] == 'geofence') {
+      return tr(
+          context, 'Within {n} m of a saved place', {'n': rule['radiusM']});
+    }
+    String clock(Object? minutes) {
+      final m = (minutes as num?)?.toInt() ?? 0;
+      return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    }
+
+    return '${clock(rule['startMinute'])}-${clock(rule['endMinute'])}';
+  }
+
+  /// The place is where the phone is now; the native layer reads it, so no coordinates pass through here.
+  Future<void> _addPlaceRule(
+    BuildContext context,
+    List<Map<Object?, Object?>> profiles,
+  ) async {
+    if (controller.snapshot.raw['locationPermission'] == 'no_permission') {
+      await controller.prerequisiteAction('locationPermission');
+      if (!context.mounted) return;
+    }
+    final chosen = await _chooseProfile(context, profiles);
+    if (chosen == null) return;
+    await controller.control('Adding rule', 'saveRule', {
+      'kind': 'geofence',
+      'profileId': chosen,
+      'radiusM': 150,
+      'useCurrentLocation': true,
+    });
+  }
+
+  Future<String?> _chooseProfile(
+          BuildContext context, List<Map<Object?, Object?>> profiles) =>
+      showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(tr(context, 'Use which profile?')),
+          children: [
+            for (final profile in profiles)
+              SimpleDialogOption(
+                onPressed: () =>
+                    Navigator.of(context).pop(profile['id'].toString()),
+                child: Text(tr(context, '${profile['name']}')),
+              ),
+          ],
+        ),
+      );
+
   Future<void> _addTimeRule(
     BuildContext context,
     List<Map<Object?, Object?>> profiles,
@@ -181,20 +246,7 @@ class ProfilesScreen extends StatelessWidget {
       helpText: tr(context, 'Rule ends'),
     );
     if (end == null || !context.mounted) return;
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(tr(context, 'Use which profile?')),
-        children: [
-          for (final profile in profiles)
-            SimpleDialogOption(
-              onPressed: () =>
-                  Navigator.of(context).pop(profile['id'].toString()),
-              child: Text(profile['name'].toString()),
-            ),
-        ],
-      ),
-    );
+    final chosen = await _chooseProfile(context, profiles);
     if (chosen == null) return;
     await controller.control('Saving rule', 'saveRule', {
       'profileId': chosen,
@@ -301,13 +353,13 @@ class _ProfileTile extends StatelessWidget {
     return RadioListTile<String>(
       key: Key('profile_${profile['id']}'),
       value: profile['id'].toString(),
-      title: Text(profile['name'].toString()),
+      title: Text(tr(context, '${profile['name']}')),
       subtitle: Text(tr(
         context,
         'Grace {g} s · {s}{lock}',
         {
           'g': profile['graceSeconds'],
-          's': profile['sensitivity'],
+          's': codeText(context, profile['sensitivity']),
           'lock': locked ? ' · ${tr(context, 'fingerprint/PIN to leave')}' : '',
         },
       )),

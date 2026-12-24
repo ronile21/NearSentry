@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.SystemClock
 import android.service.quicksettings.Tile
@@ -78,7 +77,14 @@ class ProtectionWidget : AppWidgetProvider() {
             val v = RemoteViews(context.packageName, R.layout.nearsentry_widget)
             v.setTextViewText(R.id.nearsentry_widget_label, words.getString(p.label))
             v.setTextViewText(R.id.nearsentry_widget_detail, words.getString(p.detail))
-            v.setTextColor(R.id.nearsentry_widget_label, if (p.trusted) Color.parseColor("#1B5E20") else Color.parseColor("#B71C1C"))
+            // All colours come from the same (light or dark) resources, so text can never match its background.
+            v.setInt(R.id.nearsentry_widget_root, "setBackgroundColor", context.getColor(R.color.ns_widget_background))
+            v.setTextColor(
+                R.id.nearsentry_widget_label,
+                context.getColor(if (p.trusted) R.color.ns_widget_trusted else R.color.ns_widget_attention),
+            )
+            v.setTextColor(R.id.nearsentry_widget_detail, context.getColor(R.color.ns_widget_text))
+            v.setTextColor(R.id.nearsentry_widget_age, context.getColor(R.color.ns_widget_text))
             // Age since the last update, counted by the launcher even if this process is gone: a stale
             // "Protected" cannot look fresh.
             v.setChronometer(R.id.nearsentry_widget_age, SystemClock.elapsedRealtime(), null, true)

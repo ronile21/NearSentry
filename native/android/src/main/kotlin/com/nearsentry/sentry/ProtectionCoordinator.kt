@@ -580,13 +580,20 @@ class ProtectionCoordinator(
     // ---------------------------------------------------- automatic profiles
 
     fun saveRule(values: Map<String, Any?>) {
+        // "Here" is read once from the phone's last fix; the position is not shown to or chosen by a map service.
+        val here = if (values["useCurrentLocation"] == true) {
+            location.lastFix()?.takeIf { it.ageMs(epochSeconds() * 1000) <= RULE_FIX_MAX_AGE_MS }
+                ?: throw RuleException("location", "No recent phone location is available")
+        } else {
+            null
+        }
         val rule = ProfileRule(
             id = values["id"] as? String ?: java.util.UUID.randomUUID().toString(),
             profileId = values["profileId"] as? String ?: "",
             kind = runCatching { RuleKind.valueOf((values["kind"] as? String ?: "").uppercase()) }
                 .getOrElse { throw RuleException("kind", "Unknown rule kind") },
-            latitude = (values["latitude"] as? Number)?.toDouble() ?: 0.0,
-            longitude = (values["longitude"] as? Number)?.toDouble() ?: 0.0,
+            latitude = here?.latitude ?: (values["latitude"] as? Number)?.toDouble() ?: 0.0,
+            longitude = here?.longitude ?: (values["longitude"] as? Number)?.toDouble() ?: 0.0,
             radiusM = (values["radiusM"] as? Number)?.toInt() ?: 0,
             startMinute = (values["startMinute"] as? Number)?.toInt() ?: 0,
             endMinute = (values["endMinute"] as? Number)?.toInt() ?: 0,
@@ -1795,6 +1802,7 @@ class ProtectionCoordinator(
         const val REJECTION_NOTE_INTERVAL_MS = 10L * 60 * 1000
         const val FLIGHT_MESSAGE = "FLIGHT MODE: separation from the trusted device is NOT monitored"
         const val WATCH_ACK_TIMEOUT_MS = 4_000L
+        const val RULE_FIX_MAX_AGE_MS = 10 * 60_000L
         const val WATCH_MAX_ATTEMPTS = 3
         const val ARMING_TIMEOUT_MS = 20_000L
         const val HEALTH_INTERVAL_MS = 30_000L

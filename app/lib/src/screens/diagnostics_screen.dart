@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/protection_controller.dart';
+import '../l10n/codes.dart';
+import '../l10n/tr.dart';
 
 class DiagnosticsScreen extends StatelessWidget {
   const DiagnosticsScreen({super.key, required this.controller});
@@ -36,10 +38,16 @@ class DiagnosticsScreen extends StatelessWidget {
             '${snapshot.section('effectiveConfig')}'),
         const SizedBox(height: 20),
         Text(
-          'Garmin watch app',
+          tr(context, 'Watch app'),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 12),
+        if (controller.actionError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(nativeText(context, controller.actionError!),
+                key: const Key('diagnosticsError')),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -47,23 +55,23 @@ class DiagnosticsScreen extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: controller.pingWatch,
               icon: const Icon(Icons.wifi_tethering),
-              label: const Text('Ping watch'),
+              label: Text(tr(context, 'Contact the watch')),
             ),
             OutlinedButton.icon(
               onPressed: controller.testWatchAlarm,
               icon: const Icon(Icons.watch),
-              label: const Text('Test watch alarm'),
+              label: Text(tr(context, 'Test the watch alarm')),
             ),
             OutlinedButton.icon(
               onPressed: controller.stopWatchAlarm,
               icon: const Icon(Icons.stop_circle_outlined),
-              label: const Text('Stop watch alarm'),
+              label: Text(tr(context, 'Stop the test alarm')),
             ),
           ],
         ),
         const SizedBox(height: 20),
         if (controller.settings.simulationMode) ...[
-          Text('Simulation controls',
+          Text(tr(context, 'Simulation controls'),
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           Wrap(

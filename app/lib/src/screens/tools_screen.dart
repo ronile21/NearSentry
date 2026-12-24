@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/protection_controller.dart';
 import '../l10n/tr.dart';
 import 'feature_screens.dart';
+import 'link_screen.dart';
 import 'profiles_screen.dart';
 
 /// Hub for everything beyond the daily dashboard. Entries are added by the version that ships them.
@@ -33,7 +34,9 @@ class ToolsScreen extends StatelessWidget {
             key: const Key('toolLanguage'),
             leading: const Icon(Icons.language),
             title: Text(tr(context, 'Language')),
-            subtitle: Text(languageNames[language] ?? language),
+            subtitle: Text(language == 'system'
+                ? tr(context, 'System default')
+                : languageNames[language] ?? language),
             onTap: () => _pickLanguage(context, language),
           ),
         ),
@@ -47,6 +50,26 @@ class ToolsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: tool.builder)),
+            ),
+          ),
+        for (final (method, icon, title) in const [
+          (
+            'requestPinWidget',
+            Icons.widgets_outlined,
+            'Add the home screen widget'
+          ),
+          (
+            'requestAddTile',
+            Icons.dashboard_customize_outlined,
+            'Add the quick settings tile'
+          ),
+        ])
+          Card(
+            child: ListTile(
+              key: Key(method),
+              leading: Icon(icon),
+              title: Text(tr(context, title)),
+              onTap: () => _addSurface(context, method),
             ),
           ),
       ],
@@ -65,6 +88,15 @@ const Map<String, String> languageNames = <String, String>{
 };
 
 extension on ToolsScreen {
+  Future<void> _addSurface(BuildContext context, String method) async {
+    final asked = await controller.control('Add shortcut', method);
+    if (asked || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr(context,
+          'This phone cannot add it from here. Long-press the home screen, or edit the quick settings panel.')),
+    ));
+  }
+
   Future<void> _pickLanguage(BuildContext context, String current) async {
     final picked = await showDialog<String>(
       context: context,
@@ -114,6 +146,13 @@ List<ToolEntry> extraTools(
         title: tr(context, 'Alarm and effects'),
         subtitle: tr(context, 'Early alert, silent mode, flash, phone lock'),
         builder: (_) => AlarmEffectsScreen(controller: controller),
+      ),
+      ToolEntry(
+        key: 'toolLink',
+        icon: Icons.phonelink_lock,
+        title: tr(context, 'Secure watch link'),
+        subtitle: tr(context, 'Pair the watch so that messages are verified'),
+        builder: (_) => LinkScreen(controller: controller),
       ),
       ToolEntry(
         key: 'toolFind',

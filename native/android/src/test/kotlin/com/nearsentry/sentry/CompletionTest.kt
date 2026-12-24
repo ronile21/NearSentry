@@ -188,6 +188,17 @@ class CompletionTest {
         assertEquals("gps", r.coordinator.incidents().first()["fixProvider"])
     }
 
+    @Test
+    fun aPlaceRuleUsesTheCurrentPlaceOnlyWhenItIsKnown() {
+        val r = Rig(startEpochSeconds = 100_000L)
+        val rule = mapOf("kind" to "geofence", "profileId" to "home", "radiusM" to 200, "useCurrentLocation" to true)
+        try { r.coordinator.saveRule(rule); fail() } catch (_: RuleException) {}
+        r.location.fix = LocationFix(32.1, 34.8, 10f, (100_000L - 60) * 1000, "gps")
+        r.coordinator.saveRule(rule)
+        assertTrue(r.coordinator.snapshot().toString().contains("latitude=32.1"))
+        assertFalse(r.coordinator.journal().toString().contains("32.1"))
+    }
+
     // ----------------------------------------------------------- journal
 
     @Test

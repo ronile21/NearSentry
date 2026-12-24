@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ns_widget_background">#F5F5F5</color>
+    <color name="ns_widget_trusted">#1B5E20</color>
+    <color name="ns_widget_attention">#B71C1C</color>
+    <color name="ns_widget_text">#424242</color>
+</resources>

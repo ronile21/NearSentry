@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:nearsentry_domain/nearsentry_domain.dart';
 
+import '../l10n/codes.dart';
+import '../l10n/tr.dart';
+
 class ProtectionStatusCard extends StatelessWidget {
   const ProtectionStatusCard({
     super.key,
@@ -28,20 +31,21 @@ class ProtectionStatusCard extends StatelessWidget {
         ProtectionState.flight => Icons.flight,
       };
 
-  String get _title => switch (state) {
-        ProtectionState.disarmed => 'Protection off',
-        ProtectionState.arming => 'Arming…',
-        ProtectionState.protected => 'Protected',
-        ProtectionState.grace => 'Device separation detected',
-        ProtectionState.alarm => 'ALARM',
-        ProtectionState.degraded => 'Protection degraded',
-        ProtectionState.challenge => 'Is it you?',
-        ProtectionState.flight => 'Flight mode - NOT monitoring',
+  String _title(BuildContext context) => switch (state) {
+        ProtectionState.disarmed => tr(context, 'Protection off'),
+        ProtectionState.arming => tr(context, 'Arming…'),
+        ProtectionState.protected => tr(context, 'Protected'),
+        ProtectionState.grace => tr(context, 'Device separation detected'),
+        ProtectionState.alarm => tr(context, 'ALARM'),
+        ProtectionState.degraded => tr(context, 'Protection degraded'),
+        ProtectionState.challenge => tr(context, 'Is it you?'),
+        ProtectionState.flight => tr(context, 'Flight mode - NOT monitoring'),
       };
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final title = _title(context);
     // Challenge, flight and degraded are never shown with the "healthy" colour.
     final critical = state == ProtectionState.alarm ||
         state == ProtectionState.degraded ||
@@ -61,7 +65,8 @@ class ProtectionStatusCard extends StatelessWidget {
             : scheme.onPrimaryContainer;
 
     return Semantics(
-      label: 'Protection status: $_title',
+      liveRegion: true,
+      label: tr(context, 'Protection status: {state}', {'state': title}),
       child: Card(
         color: background,
         child: Padding(
@@ -72,17 +77,19 @@ class ProtectionStatusCard extends StatelessWidget {
               Icon(_icon, size: 42, color: foreground),
               const SizedBox(height: 20),
               Text(
-                _title,
+                title,
                 style: Theme.of(context)
                     .textTheme
                     .headlineMedium
                     ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Text(message, style: TextStyle(color: foreground)),
+              Text(nativeText(context, message),
+                  style: TextStyle(color: foreground)),
               if (anchorName != null) ...[
                 const SizedBox(height: 12),
-                Text('Trusted device: $anchorName',
+                Text(
+                    tr(context, 'Trusted device: {name}', {'name': anchorName}),
                     style: TextStyle(color: foreground)),
               ],
               if (state == ProtectionState.grace &&
@@ -100,7 +107,8 @@ class ProtectionStatusCard extends StatelessWidget {
                   challengeRemainingMs != null) ...[
                 const SizedBox(height: 20),
                 Text(
-                  'Alarm in ${(challengeRemainingMs! / 1000).ceil()} s',
+                  tr(context, 'Alarm in {n} s',
+                      {'n': (challengeRemainingMs! / 1000).ceil()}),
                   style: Theme.of(context).textTheme.displaySmall?.copyWith(
                         color: foreground,
                         fontWeight: FontWeight.w800,

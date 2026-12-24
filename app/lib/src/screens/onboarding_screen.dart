@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/tr.dart';
+
 class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key, required this.onContinue});
 
@@ -9,12 +11,13 @@ class OnboardingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        // Scrolls: longer languages and large fonts do not fit on a small phone.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Spacer(),
+              const SizedBox(height: 24),
               Icon(
                 Icons.shield_moon_outlined,
                 size: 72,
@@ -22,7 +25,8 @@ class OnboardingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 28),
               Text(
-                'Your phone should notice separation before you do.',
+                tr(context,
+                    'Your phone should notice separation before you do.'),
                 style: Theme.of(context)
                     .textTheme
                     .displaySmall
@@ -30,33 +34,36 @@ class OnboardingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                'NearSentry watches the connection to your trusted Garmin device. '
-                'If the devices separate, the phone starts a short grace countdown '
-                'and then raises a local alarm.',
+                tr(
+                    context,
+                    'NearSentry watches the connection to your trusted Garmin device. '
+                    'If the devices separate, the phone starts a short grace countdown '
+                    'and then raises a local alarm.'),
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
               const SizedBox(height: 16),
-              const _Point(
+              _Point(
                 icon: Icons.phone_android,
-                text:
-                    'Android-first, with monitoring owned by the native runtime.',
+                text: tr(context,
+                    'Monitoring keeps running when this app is closed.'),
               ),
-              const _Point(
+              _Point(
                 icon: Icons.lock_outline,
-                text: 'Local-first: no cloud account or telemetry upload.',
+                text: tr(context,
+                    'Everything stays on this phone: no account and no upload.'),
               ),
-              const _Point(
+              _Point(
                 icon: Icons.fingerprint,
-                text:
-                    'Alarm dismissal uses device authentication when available.',
+                text: tr(context,
+                    'Only your fingerprint or PIN stops a real alarm.'),
               ),
-              const Spacer(),
+              const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
                 height: 56,
                 child: FilledButton(
                   onPressed: () => onContinue(),
-                  child: const Text('Set up protection'),
+                  child: Text(tr(context, 'Set up protection')),
                 ),
               ),
             ],

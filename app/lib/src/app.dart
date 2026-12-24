@@ -4,6 +4,7 @@ import 'package:nearsentry_domain/nearsentry_domain.dart';
 
 import 'app_info.dart';
 import 'controllers/protection_controller.dart';
+import 'l10n/codes.dart';
 import 'l10n/translations.dart';
 import 'l10n/tr.dart';
 import 'screens/dashboard_screen.dart';
@@ -94,20 +95,20 @@ class _NearSentryAppState extends State<NearSentryApp> {
                       const Icon(Icons.error_outline, size: 56),
                       const SizedBox(height: 18),
                       Text(
-                        'Protection runtime unavailable',
+                        tr(context, 'Protection is unavailable'),
                         style: Theme.of(context).textTheme.headlineSmall,
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _controller.error!,
+                        nativeText(context, _controller.error!),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 20),
                       FilledButton.icon(
                         onPressed: _controller.initialize,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
+                        label: Text(tr(context, 'Try again')),
                       ),
                     ],
                   ),
@@ -151,7 +152,7 @@ class _HomeShellState extends State<_HomeShell> {
     final alarm = widget.controller.snapshot.state == ProtectionState.alarm;
     if (alarm) {
       return Scaffold(
-        appBar: AppBar(title: const Text('NearSentry alarm')),
+        appBar: AppBar(title: Text(tr(context, 'NearSentry alarm'))),
         body: DashboardScreen(controller: widget.controller),
       );
     }
@@ -165,10 +166,10 @@ class _HomeShellState extends State<_HomeShell> {
     ];
     final titles = <String>[
       AppInfo.displayName,
-      'Event history',
-      'Tools',
-      'Settings',
-      'Diagnostics',
+      tr(context, 'Event history'),
+      tr(context, 'Tools'),
+      tr(context, 'Settings'),
+      tr(context, 'Diagnostics'),
     ];
 
     return Scaffold(
@@ -188,7 +189,7 @@ class _HomeShellState extends State<_HomeShell> {
             : Text(titles[index]),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: tr(context, 'Refresh'),
             onPressed: widget.controller.refresh,
             icon: const Icon(Icons.refresh),
           ),
@@ -198,27 +199,27 @@ class _HomeShellState extends State<_HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: (value) => setState(() => index = value),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            selectedIcon: Icon(Icons.shield),
-            label: 'Protect',
+            icon: const Icon(Icons.shield_outlined),
+            selectedIcon: const Icon(Icons.shield),
+            label: tr(context, 'Protection'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.history),
-            label: 'History',
+            icon: const Icon(Icons.history),
+            label: tr(context, 'History'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.apps),
-            label: 'Tools',
+            icon: const Icon(Icons.apps),
+            label: tr(context, 'Tools'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            label: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            label: tr(context, 'Settings'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.monitor_heart_outlined),
-            label: 'Diagnostics',
+            icon: const Icon(Icons.monitor_heart_outlined),
+            label: tr(context, 'Diagnostics'),
           ),
         ],
       ),

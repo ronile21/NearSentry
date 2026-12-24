@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nearsentry_domain/nearsentry_domain.dart';
 
 import '../controllers/protection_controller.dart';
+import '../l10n/codes.dart';
 import '../l10n/tr.dart';
 import '../widgets/protection_status_card.dart';
 
@@ -15,9 +16,42 @@ class DashboardScreen extends StatelessWidget {
     final snapshot = controller.snapshot;
     final armed = snapshot.state != ProtectionState.disarmed;
 
+    // An alarm or an "is it you?" countdown needs one action at once: that button is always the first thing.
+    final urgent = snapshot.state == ProtectionState.alarm ||
+        snapshot.state == ProtectionState.challenge;
+    final mainButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: switch (snapshot.state) {
+        ProtectionState.alarm => FilledButton.icon(
+            onPressed: controller.requestDismissal,
+            icon: const Icon(Icons.fingerprint),
+            label: Text(tr(context, 'Authenticate to dismiss alarm')),
+          ),
+        ProtectionState.challenge => FilledButton.icon(
+            key: const Key('confirmChallengeButton'),
+            onPressed: controller.confirmChallenge,
+            icon: const Icon(Icons.fingerprint),
+            label: Text(tr(context, "Confirm it's me (fingerprint or PIN)")),
+          ),
+        _ => FilledButton.icon(
+            onPressed: armed
+                ? controller.disarm
+                : snapshot.requiredPrerequisitesReady &&
+                        snapshot.anchorName != null
+                    ? controller.arm
+                    : null,
+            icon: Icon(armed ? Icons.shield_outlined : Icons.shield),
+            label: Text(armed
+                ? tr(context, 'Disarm protection')
+                : tr(context, 'Arm NearSentry')),
+          ),
+      },
+    );
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        if (urgent) ...[mainButton, const SizedBox(height: 12)],
         ProtectionStatusCard(
           state: snapshot.state,
           message: snapshot.message,
@@ -32,9 +66,9 @@ class DashboardScreen extends StatelessWidget {
             color: Theme.of(context).colorScheme.errorContainer,
             child: ListTile(
               leading: const Icon(Icons.error_outline),
-              title: Text(controller.actionError!),
+              title: Text(nativeText(context, controller.actionError!)),
               trailing: IconButton(
-                tooltip: 'Dismiss message',
+                tooltip: tr(context, 'Dismiss message'),
                 icon: const Icon(Icons.close),
                 onPressed: controller.dismissActionError,
               ),
@@ -45,20 +79,43 @@ class DashboardScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Card(
             color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: const Padding(
-              padding: EdgeInsets.all(16),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(Icons.science_outlined),
-                  SizedBox(width: 12),
+                  const Icon(Icons.science_outlined),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Developer simulation mode is ON. This is not verified Garmin protection.',
+                      tr(context,
+                          'Developer simulation mode is ON. This is not verified Garmin protection.'),
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+        ],
+        // Actions come before all details: during a countdown or an alarm nobody should have to scroll.
+        const SizedBox(height: 20),
+        if (!urgent) mainButton,
+        if (snapshot.state == ProtectionState.protected) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('flightButton'),
+            onPressed: controller.declareFlightMode,
+            icon: const Icon(Icons.flight),
+            label:
+                Text(tr(context, 'Flight / sleep mode (fingerprint or PIN)')),
+          ),
+        ],
+        if (snapshot.state == ProtectionState.flight) ...[
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const Key('endFlightButton'),
+            onPressed: controller.endFlightMode,
+            icon: const Icon(Icons.flight_land),
+            label: Text(tr(context, 'End flight mode and resume protection')),
           ),
         ],
         const SizedBox(height: 20),
@@ -68,20 +125,30 @@ class DashboardScreen extends StatelessWidget {
             child: Column(
               children: [
                 _StatusRow(
-                  label: 'Native runtime',
-                  value: snapshot.serviceHealthy ? 'Healthy' : 'Unavailable',
+                  label: tr(context, 'Monitoring service'),
+                  value: codeText(context,
+                      snapshot.serviceHealthy ? 'healthy' : 'unavailable'),
                 ),
                 _StatusRow(
-                  label: 'Trusted device',
-                  value: snapshot.anchorName ?? 'Not configured',
+                  label: tr(context, 'Trusted watch'),
+                  value: snapshot.anchorName ?? tr(context, 'Not chosen'),
                 ),
                 _StatusRow(
-                  label: 'Anchor signal',
-                  value: snapshot.anchorStatus,
+                  key: const Key('observationRow'),
+                  label: tr(context, 'Watch last seen'),
+                  value: snapshot.simulationMode
+                      ? tr(context, 'Simulated')
+                      : _age(context, snapshot.raw['observationAgeMs']),
                 ),
                 _StatusRow(
-                  label: 'Runtime generation',
-                  value: '#${snapshot.runtimeGeneration}',
+                  key: const Key('watchSyncRow'),
+                  label: tr(context, 'Watch app'),
+                  value: codeText(context, snapshot.watchSync),
+                ),
+                _StatusRow(
+                  key: const Key('linkRow'),
+                  label: tr(context, 'Secure watch link'),
+                  value: _link(context, snapshot.section('link')),
                 ),
               ],
             ),
@@ -90,54 +157,21 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 12),
         _PolicyCard(controller: controller),
         _HealthCard(controller: controller),
-        const SizedBox(height: 20),
-        if (snapshot.state == ProtectionState.protected) ...[
-          OutlinedButton.icon(
-            key: const Key('flightButton'),
-            onPressed: controller.declareFlightMode,
-            icon: const Icon(Icons.flight),
-            label: const Text('Flight / sleep mode (fingerprint or PIN)'),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (snapshot.state == ProtectionState.flight) ...[
-          FilledButton.tonalIcon(
-            key: const Key('endFlightButton'),
-            onPressed: controller.endFlightMode,
-            icon: const Icon(Icons.flight_land),
-            label: const Text('End flight mode and resume protection'),
-          ),
-          const SizedBox(height: 12),
-        ],
-        SizedBox(
-          height: 60,
-          child: switch (snapshot.state) {
-            ProtectionState.alarm => FilledButton.icon(
-                onPressed: controller.requestDismissal,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Authenticate to dismiss alarm'),
-              ),
-            ProtectionState.challenge => FilledButton.icon(
-                key: const Key('confirmChallengeButton'),
-                onPressed: controller.confirmChallenge,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text("Confirm it's me (fingerprint or PIN)"),
-              ),
-            _ => FilledButton.icon(
-                onPressed: armed
-                    ? controller.disarm
-                    : snapshot.requiredPrerequisitesReady &&
-                            snapshot.anchorName != null
-                        ? controller.arm
-                        : null,
-                icon: Icon(armed ? Icons.shield_outlined : Icons.shield),
-                label: Text(armed ? 'Disarm protection' : 'Arm NearSentry'),
-              ),
-          },
-        ),
       ],
     );
   }
+
+  /// How old the evidence is. Without any observation this says so; it never implies that all is well.
+  static String _age(BuildContext context, Object? ms) => ms is num
+      ? tr(context, '{n} s ago', {'n': (ms / 1000).round()})
+      : tr(context, 'Not checked now');
+
+  static String _link(BuildContext context, Map<Object?, Object?> link) =>
+      link['keyLost'] == true
+          ? tr(context, 'Key lost')
+          : link['paired'] == true
+              ? tr(context, 'Verified')
+              : tr(context, 'Not paired');
 }
 
 class _StatusRow extends StatelessWidget {
@@ -152,7 +186,12 @@ class _StatusRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: Text(label)),
-            Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(value,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ],
         ),
       );
@@ -181,12 +220,13 @@ class _PolicyCard extends StatelessWidget {
             _StatusRow(
               label: tr(context, 'Profile'),
               value:
-                  '${effective['profileName'] ?? tr(context, 'my settings')}',
+                  tr(context, '${effective['profileName'] ?? 'my settings'}'),
             ),
             _StatusRow(
               label: tr(context, 'Grace'),
-              value:
-                  '${effective['graceSeconds']} s · ${effective['sensitivity']}',
+              value: '${tr(context, '{n} s', {
+                    'n': effective['graceSeconds']
+                  })} · ${codeText(context, effective['sensitivity'])}',
             ),
             _StatusRow(
               label: tr(context, 'Signal evidence'),
@@ -197,13 +237,13 @@ class _PolicyCard extends StatelessWidget {
             if ((risk['contributions'] as List?)?.isNotEmpty ?? false)
               _StatusRow(
                 label: tr(context, 'Last risk'),
-                value: '${risk['level']} (${risk['score']})',
+                value: '${codeText(context, risk['level'])} (${risk['score']})',
               ),
             if (warning.isNotEmpty)
               _StatusRow(
                 key: const Key('earlyWarningRow'),
                 label: tr(context, 'Early warning'),
-                value: '${warning['reason']}',
+                value: codeText(context, warning['reason']),
               ),
           ],
         ),
@@ -228,7 +268,7 @@ class _HealthCard extends StatelessWidget {
     final journalIntact = snapshot.raw['journalIntact'] != false;
     final incident = snapshot.section('incident');
     final problems = <String>[
-      for (final t in tamper) '${t['id']} (${t['severity']})',
+      for (final t in tamper) '${t['id']}',
       if (!journalIntact) 'journal_broken',
     ];
     final healthy = problems.isEmpty;
@@ -258,14 +298,20 @@ class _HealthCard extends StatelessWidget {
               _StatusRow(
                 key: const Key('stageRow'),
                 label: tr(context, 'Alarm stage'),
-                value: stage,
+                value: codeText(context, stage),
               ),
             if (incident.isNotEmpty)
               _StatusRow(
                 label: tr(context, 'Incident'),
-                value: '${incident['trigger']}',
+                value: codeText(context, incident['trigger']),
               ),
-            for (final p in problems) Text(p, key: Key('problem_$p')),
+            for (final p in problems)
+              Text(
+                p.startsWith('prerequisite_lost:')
+                    ? '${codeText(context, 'prerequisite_lost')}: ${codeText(context, p.split(':').last)}'
+                    : codeText(context, p),
+                key: Key('problem_$p'),
+              ),
           ],
         ),
       ),
